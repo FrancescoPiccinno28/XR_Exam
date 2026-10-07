@@ -80,7 +80,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: feeef8d85de8db242bdda70cc7ff5acd, type: 3}
   m_Name: OculusTouchControllerProfile Standalone
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.Features.Interactions.OculusTouchControllerProfile
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Oculus Touch Controller Profile
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.oculustouch
@@ -139,7 +139,6 @@ MonoBehaviour:
   required: 0
   customRuntimeLoaderName: 
   enableSubsampledLayout: 0
-  useEyeTracking: 1
 --- !u!114 &-2744219124629394581
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -175,27 +174,25 @@ MonoBehaviour:
   m_Name: Standalone
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
-  - {fileID: 751810263830790693}
-  - {fileID: 2762899267219381170}
   - {fileID: 1203316254458402842}
-  - {fileID: 2110792811543338384}
+  - {fileID: -245874424373290380}
+  - {fileID: 2481903653138318091}
   - {fileID: -3464637868561157271}
   - {fileID: -5613923630405095739}
   - {fileID: 5831020792201792576}
-  - {fileID: -8156206580746383078}
-  - {fileID: -245874424373290380}
   - {fileID: 112807906551280068}
   - {fileID: 3021538008324579261}
-  - {fileID: 6074862444444179651}
-  - {fileID: -2744219124629394581}
-  - {fileID: 7287857687181312540}
-  - {fileID: -8400321778783369918}
-  - {fileID: 2481903653138318091}
-  - {fileID: -3676322211030125746}
-  - {fileID: -5447396802670498594}
-  - {fileID: -642763796693104770}
   - {fileID: 5002416816726420942}
+  - {fileID: -642763796693104770}
+  - {fileID: 7287857687181312540}
+  - {fileID: -2744219124629394581}
   - {fileID: -258005929501099980}
+  - {fileID: 2762899267219381170}
+  - {fileID: -5447396802670498594}
+  - {fileID: 6074862444444179651}
+  - {fileID: 751810263830790693}
+  - {fileID: -8400321778783369918}
+  - {fileID: 2110792811543338384}
   customLoaderName: 
   m_renderMode: 1
   m_latencyOptimization: 0
@@ -208,7 +205,7 @@ MonoBehaviour:
   m_symmetricProjection: 0
   m_optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegionSetting: 0
+  m_hasMigratedMultiviewRenderRegionSetting: 1
   m_foveatedRenderingApi: 1
   m_useOpenXRPredictedTime: 1
 --- !u!114 &-642763796693104770
