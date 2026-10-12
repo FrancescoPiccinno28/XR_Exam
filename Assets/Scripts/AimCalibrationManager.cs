@@ -8,9 +8,9 @@ using UnityEngine.UI;
 //
 // A differenza di una calibrazione "a scatto unico" basata sulla media di N tiri,
 // qui si usa il punto REALE verso cui si sta mirando in quel momento (non si assume
-// piu' che sia il centro): in VR e' il punto in cui il raggio del Near-Far Interactor
-// (lo stesso laser visibile, vedi nearFarRayOrigin) incrocia il bersaglio; da desktop
-// e' lo stesso punto che DesktopAimSimulator calcola dal cursore del mouse. Qualunque
+// piu' che sia il centro): in VR e' il punto in cui il laser del Near-Far Interactor
+// incrocia il bersaglio, da desktop quello indicato dal cursore. Entrambi li calcola
+// DesktopAimSimulator e li comunica qui con SetCurrentAimPoint. Qualunque
 // differenza tra "dove si punta" (questo punto) e "dove arriva la freccia" e' quindi
 // dovuta a un disallineamento del sistema (direzione tracciata del
 // controller/mouse/laser vs direzione reale di lancio), non a un errore di mira
@@ -57,9 +57,6 @@ public class AimCalibrationManager : MonoBehaviour
     [Tooltip("Il bersaglio da colpire durante la calibrazione (il GameObject taggato TargetFace).")]
     public Transform targetFace;
 
-    [Tooltip("Il transform usato dal Near-Far Interactor della mano destra come origine del raggio di mira (lo stesso del suo Far Interaction Caster, quindi lo stesso laser che si vede nel visore). Se vuoto viene cercato automaticamente per nome (Right_NearFarInteractor) all'avvio.")]
-    public Transform nearFarRayOrigin;
-
     [Header("Impostazioni")]
     [Tooltip("Scostamento dal punto mirato (in metri) sotto il quale la mira e' considerata allineata: la calibrazione finisce appena un tiro cade dentro questa soglia.")]
     public float missToleranceMeters = 0.08f;
@@ -84,20 +81,14 @@ public class AimCalibrationManager : MonoBehaviour
     public bool IsCalibrating { get; private set; } = true;
 
     // Offset di rotazione cumulativo risultante dalla calibrazione (si aggiorna un po' ad
-    // ogni tiro, non solo alla fine), da applicare OGNI FRAME in aggiunta alla direzione di
-    // mira "grezza" di chi guida l'aim da desktop (DesktopAimSimulator), perche' quello
-    // script ricalcola la rotazione di ArrowSpawnPoint a ogni frame da zero in base al mouse
-    // e altrimenti cancellerebbe la correzione subito dopo che viene applicata.
-    // In VR invece non serve leggerlo esplicitamente: la stessa correzione viene anche
-    // scritta via via direttamente su ArrowSpawnPoint, e la gerarchia dei Transform (figlio
-    // del controller) la ricompone automaticamente ogni frame da sola.
-    // Resta Quaternion.identity se non e' stata ancora applicata nessuna correzione.
+    // ogni tiro). DesktopAimSimulator lo applica OGNI FRAME, sia in VR sia da desktop, sopra
+    // la direzione "spawn -> punto mirato", perche' ricalcola la rotazione di
+    // ArrowSpawnPoint da zero ad ogni frame. Resta identity finche' non serve correggere.
     public Quaternion CalibrationOffset { get; private set; } = Quaternion.identity;
 
-    // Punto reale verso cui si sta mirando in questo momento: aggiornato ogni frame, in VR
-    // internamente (intersezione raggio del Near-Far Interactor / piano del bersaglio) e da
-    // desktop da DesktopAimSimulator tramite SetCurrentAimPoint (lo stesso punto che segue
-    // il suo pallino 2D sullo schermo). E' il punto in cui ci si aspetta che arrivi la
+    // Punto reale verso cui si sta mirando in questo momento, aggiornato ogni frame da
+    // DesktopAimSimulator (in VR: dove il laser del Near-Far Interactor incrocia il
+    // bersaglio; da desktop: dove punta il cursore). E' il punto in cui ci si aspetta che arrivi la
     // freccia quando si spara durante la calibrazione, e dove viene mostrato il mirino 3D.
     public Vector3 CurrentAimPoint { get; private set; }
     bool hasAimPoint;
@@ -131,56 +122,22 @@ public class AimCalibrationManager : MonoBehaviour
 
     void Update()
     {
-        if (IsCalibrating && UnityEngine.XR.XRSettings.isDeviceActive)
-        {
-            UpdateAimPointFromNearFarRay();
-        }
-
         UpdateAimMarker();
     }
 
-    // Da chiamare (tipicamente da DesktopAimSimulator, ogni frame in cui e' attivo) per
-    // comunicare qual e' il punto che si sta mirando in questo momento da desktop - lo
-    // stesso punto verso cui punta il pallino 2D sullo schermo.
+    // Chiamato da DesktopAimSimulator ogni frame con il punto che si sta mirando (laser del
+    // Near-Far Interactor in VR, cursore da desktop).
     public void SetCurrentAimPoint(Vector3 worldPoint)
     {
         CurrentAimPoint = worldPoint;
         hasAimPoint = true;
     }
 
-    // Calcola il punto mirato in VR: l'intersezione tra il raggio del Near-Far Interactor
-    // (lo stesso laser visibile nel visore, non una ricostruzione approssimata) e il piano
-    // del bersaglio.
-    void UpdateAimPointFromNearFarRay()
+    // Chiamato quando in questo frame non c'e' un punto mirato valido (es. il laser non
+    // incrocia il bersaglio).
+    public void ClearCurrentAimPoint()
     {
-        if (nearFarRayOrigin == null)
-        {
-            GameObject found = GameObject.Find("Right_NearFarInteractor");
-            if (found != null)
-            {
-                nearFarRayOrigin = found.transform;
-            }
-        }
-
-        if (nearFarRayOrigin == null || targetFace == null)
-        {
-            hasAimPoint = false;
-            return;
-        }
-
-        Plane targetPlane = new Plane(targetFace.forward, targetFace.position);
-        Ray aimRay = new Ray(nearFarRayOrigin.position, nearFarRayOrigin.forward);
-
-        if (targetPlane.Raycast(aimRay, out float enter) && enter > 0f)
-        {
-            SetCurrentAimPoint(aimRay.GetPoint(enter));
-        }
-        else
-        {
-            // Il raggio non incrocia il piano del bersaglio davanti a se' (es. puntato
-            // completamente di lato): nessun punto mirato valido in questo frame.
-            hasAimPoint = false;
-        }
+        hasAimPoint = false;
     }
 
     void BuildUI()
@@ -316,8 +273,8 @@ public class AimCalibrationManager : MonoBehaviour
 
         if (shouldShow)
         {
-            // Esattamente il punto in cui il raggio del Near-Far Interactor incrocia il
-            // bersaglio - lo stesso punto usato per calcolare la correzione della mira.
+            // Esattamente il punto in cui il laser del Near-Far Interactor incrocia il
+            // bersaglio - lo stesso punto verso cui viene orientata la freccia.
             aimMarker.transform.position = CurrentAimPoint;
         }
     }
@@ -435,17 +392,9 @@ public class AimCalibrationManager : MonoBehaviour
         Quaternion neededCorrection = Quaternion.FromToRotation(currentDir, desiredDir);
         Quaternion partialCorrection = Quaternion.Slerp(Quaternion.identity, neededCorrection, correctionGain);
 
-        // Composta nell'offset cumulativo, letto ogni frame da DesktopAimSimulator (che
-        // altrimenti ricalcolerebbe la rotazione da zero ogni frame e cancellerebbe quanto
-        // corretto finora).
+        // Composta nell'offset cumulativo, che DesktopAimSimulator applica ogni frame (in VR
+        // e da desktop) sopra la direzione verso il punto mirato.
         CalibrationOffset = partialCorrection * CalibrationOffset;
-
-        // Applicata anche direttamente ad ArrowSpawnPoint: in VR niente altro ne tocca la
-        // rotazione ad ogni frame (la compone da sola la gerarchia dei Transform col
-        // controller), quindi questa e' la correzione che resta via via accumulata. Da
-        // desktop viene comunque sovrascritta ogni frame da DesktopAimSimulator, quindi qui
-        // e' ridondante ma innocua.
-        arrowSpawnPoint.rotation = partialCorrection * arrowSpawnPoint.rotation;
     }
 
     void FinishCalibration(bool converged)
