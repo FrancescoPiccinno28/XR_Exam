@@ -173,6 +173,15 @@ public class DesktopAimSimulator : MonoBehaviour
 
         arrowSpawnPoint.rotation = calibrationOffset * rawAimRotation;
 
+        // Comunica al gestore della calibrazione il punto che si sta effettivamente
+        // mirando in questo momento (lo stesso punto verso cui punta il pallino 2D), cosi'
+        // se la calibrazione e' in corso puo' confrontarlo con dove arriva davvero la
+        // freccia, invece di assumere che si stia mirando al centro del bersaglio.
+        if (AimCalibrationManager.Instance != null)
+        {
+            AimCalibrationManager.Instance.SetCurrentAimPoint(aimWorldPoint);
+        }
+
         if (reticleRect != null)
         {
             reticleRect.position = mouseScreenPos;
