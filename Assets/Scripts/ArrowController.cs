@@ -26,6 +26,16 @@ public class ArrowController : MonoBehaviour
         rb.isKinematic = false;
         rb.useGravity = true;
         rb.linearVelocity = initialVelocity;
+
+        // Durante la calibrazione, registra questo tiro calcolando analiticamente dove
+        // la freccia colpirebbe il piano del bersaglio (parabola completa, con la gravita'),
+        // indipendentemente dal fatto che l'urto fisico vada effettivamente a buon fine.
+        // Cosi' anche un tiro che manca del tutto il collider del bersaglio (es. durante una
+        // forte disallineamento, prima che la calibrazione sia completata) conta comunque.
+        if (AimCalibrationManager.Instance != null && AimCalibrationManager.Instance.IsCalibrating)
+        {
+            AimCalibrationManager.Instance.RegisterCalibrationShot(transform.position, initialVelocity);
+        }
     }
 
     void OnCollisionEnter(Collision collision)

@@ -18,8 +18,17 @@ using UnityEngine.UI;
 // al centro - senza dover piu' ricalibrare a mano file per file.
 //
 // Finita la calibrazione (corretta o gia' allineata che fosse) il gioco vero
-// parte subito dopo: IsCalibrating passa a false e TargetCalibrationListener
-// smette di intercettare i colpi, che da quel momento sono normali tiri di gioco.
+// parte subito dopo: IsCalibrating passa a false e i tiri successivi sono
+// normali tiri di gioco.
+//
+// IMPORTANTE: ogni tiro di calibrazione viene registrato tramite
+// RegisterCalibrationShot, chiamato da ArrowController.Launch() nel momento
+// stesso dello sparo (non quando/se la freccia tocca fisicamente il bersaglio).
+// Si calcola analiticamente dove la traiettoria (lancio + gravita') incrocia il
+// piano del bersaglio: funziona anche se la mira e' cosi' disallineata da
+// mancare del tutto il collider fisico del bersaglio - che e' esattamente la
+// situazione in cui la calibrazione serve di piu', e in cui affidarsi alla sola
+// collisione fisica farebbe sembrare che l'app "non rilevi" il colpo.
 //
 // Durante la calibrazione, se si sta usando il visore, un piccolo mirino 3D
 // (una sfera rossa) segue la direzione di ArrowSpawnPoint cosi' da vedere dove
@@ -45,7 +54,7 @@ public class AimCalibrationManager : MonoBehaviour
     [Tooltip("Scostamento medio dal centro (in metri) sotto il quale la mira e' considerata gia' allineata e non viene corretta: serve a non 'inseguire' la normale imprecisione di una mira umana.")]
     public float missToleranceMeters = 0.08f;
 
-    [Header("UI")]
+    [Header("UI (pannello World Space sopra il bersaglio - visibile anche nel visore)")]
     [Tooltip("Se true crea da solo un Canvas con le istruzioni, come fa ScoreManager.")]
     public bool autoCreateUI = true;
     public Text instructionText;
@@ -54,8 +63,7 @@ public class AimCalibrationManager : MonoBehaviour
     [Tooltip("Se true crea una piccola sfera rossa che segue la direzione di ArrowSpawnPoint mentre la calibrazione e' in corso (solo quando un visore e' attivo: da desktop il mirino lo gestisce gia' DesktopAimSimulator). Sparisce non appena la calibrazione finisce.")]
     public bool autoCreateAimMarker = true;
 
-    // true finche' la calibrazione e' in corso: TargetCalibrationListener controlla
-    // questo flag per sapere se un impatto va contato come tiro di calibrazione.
+    // true finche' la calibrazione e' in corso.
     public bool IsCalibrating { get; private set; } = true;
 
     // Offset di rotazione risultante dalla calibrazione, da applicare OGNI FRAME
@@ -106,35 +114,75 @@ public class AimCalibrationManager : MonoBehaviour
         canvasGO = new GameObject("CalibrationCanvas", typeof(RectTransform));
 
         Canvas canvas = canvasGO.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        // World Space, NON Screen Space Overlay: un Canvas Screen Space Overlay non viene
+        // renderizzato affatto dentro il visore (compare solo sullo schermo desktop). Un
+        // Canvas World Space invece e' un vero oggetto 3D nella scena, quindi viene
+        // renderizzato correttamente in stereo su entrambi gli occhi nel visore, e resta
+        // visibile anche sul monitor desktop.
+        canvas.renderMode = RenderMode.WorldSpace;
 
-        CanvasScaler scaler = canvasGO.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080);
+        RectTransform canvasRect = canvasGO.GetComponent<RectTransform>();
+        canvasRect.sizeDelta = new Vector2(700f, 220f);
 
-        canvasGO.AddComponent<GraphicRaycaster>();
+        PositionWorldCanvas(canvasGO.transform);
+        // 1 unita' Canvas = 1 unita' mondo di default: una scala piccola converte i 700x220
+        // "pixel" del RectTransform in un pannello di circa 2.5 x 0.8 metri, leggibile da
+        // qualche metro di distanza senza essere enorme.
+        canvasGO.transform.localScale = Vector3.one * 0.0035f;
+
+        GameObject backgroundGO = new GameObject("Background", typeof(RectTransform));
+        backgroundGO.transform.SetParent(canvasGO.transform, false);
+        RectTransform bgRect = backgroundGO.GetComponent<RectTransform>();
+        bgRect.anchorMin = Vector2.zero;
+        bgRect.anchorMax = Vector2.one;
+        bgRect.sizeDelta = Vector2.zero;
+        Image bgImage = backgroundGO.AddComponent<Image>();
+        bgImage.color = new Color(0f, 0f, 0f, 0.65f);
 
         GameObject textGO = new GameObject("InstructionText", typeof(RectTransform));
         textGO.transform.SetParent(canvasGO.transform, false);
 
         RectTransform rect = textGO.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = new Vector2(0f, 200f);
-        rect.sizeDelta = new Vector2(900f, 220f);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.sizeDelta = Vector2.zero;
 
         instructionText = textGO.AddComponent<Text>();
         instructionText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        instructionText.fontSize = 30;
+        instructionText.fontSize = 34;
         instructionText.alignment = TextAnchor.MiddleCenter;
         instructionText.color = Color.white;
         instructionText.horizontalOverflow = HorizontalWrapMode.Wrap;
         instructionText.verticalOverflow = VerticalWrapMode.Overflow;
 
         Outline outline = textGO.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+        outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
         outline.effectDistance = new Vector2(2f, -2f);
+    }
+
+    // Posiziona il pannello sopra il bersaglio, rivolto verso il punto da cui si spara, cosi'
+    // chi indossa il visore lo vede naturalmente mentre guarda il bersaglio per mirare.
+    void PositionWorldCanvas(Transform canvasTransform)
+    {
+        if (targetFace == null)
+        {
+            canvasTransform.position = new Vector3(0f, 2f, 2f);
+            return;
+        }
+
+        Vector3 panelPosition = targetFace.position + Vector3.up * 0.9f;
+        canvasTransform.position = panelPosition;
+
+        Vector3 facingSource = arrowSpawnPoint != null
+            ? arrowSpawnPoint.position
+            : panelPosition + Vector3.back;
+
+        Vector3 lookDir = facingSource - panelPosition;
+        lookDir.y = 0f; // resta verticale, non si inclina su/giu'
+        if (lookDir.sqrMagnitude > 0.0001f)
+        {
+            canvasTransform.rotation = Quaternion.LookRotation(lookDir.normalized, Vector3.up);
+        }
     }
 
     void BuildAimMarker()
@@ -193,12 +241,57 @@ public class AimCalibrationManager : MonoBehaviour
         if (IsCalibrating)
         {
             instructionText.text =
-                $"CALIBRAZIONE MIRA\nMira al centro del bersaglio, tieni premuto al massimo e rilascia.\nTiro {shotsRegistered + 1} di {requiredShots}\n(se manchi del tutto il bersaglio, ripeti il tiro)";
+                $"CALIBRAZIONE MIRA\nMira al centro del bersaglio, tieni premuto al massimo e rilascia.\nTiro {shotsRegistered + 1} di {requiredShots}\n(se manchi del tutto il bersaglio va bene lo stesso, conta comunque)";
         }
     }
 
-    // Chiamato da TargetCalibrationListener a ogni impatto registrato sul bersaglio
-    // mentre la calibrazione e' attiva.
+    // Chiamato da ArrowController.Launch() nel momento stesso dello sparo, mentre la
+    // calibrazione e' attiva. Calcola dove la traiettoria (lancio + gravita') incrocerebbe il
+    // piano del bersaglio, e lo registra come tiro di calibrazione - a prescindere dal fatto
+    // che la freccia tocchi fisicamente il collider del bersaglio o lo manchi del tutto.
+    public void RegisterCalibrationShot(Vector3 launchPosition, Vector3 initialVelocity)
+    {
+        if (!IsCalibrating || targetFace == null) return;
+
+        Vector3 normal = targetFace.forward;
+        Vector3 gravity = Physics.gravity;
+
+        float a = 0.5f * Vector3.Dot(gravity, normal);
+        float b = Vector3.Dot(initialVelocity, normal);
+        float c = Vector3.Dot(launchPosition - targetFace.position, normal);
+
+        float t;
+        if (Mathf.Abs(a) < 0.0001f)
+        {
+            // Componente di gravita' lungo la normale del bersaglio trascurabile: risolvi
+            // come un'equazione lineare invece che quadratica.
+            if (Mathf.Abs(b) < 0.0001f) return; // il tiro e' parallelo al piano del bersaglio
+            t = -c / b;
+        }
+        else
+        {
+            float discriminant = b * b - 4f * a * c;
+            if (discriminant < 0f) return; // la traiettoria non incrocia mai il piano
+
+            float sqrtDiscriminant = Mathf.Sqrt(discriminant);
+            float t1 = (-b + sqrtDiscriminant) / (2f * a);
+            float t2 = (-b - sqrtDiscriminant) / (2f * a);
+
+            // Il primo incrocio positivo col piano e' quello che conta (se la traiettoria lo
+            // riattraversasse piu' avanti, la freccia avrebbe gia' incontrato il bersaglio prima).
+            if (t1 > 0f && (t2 <= 0f || t1 < t2)) t = t1;
+            else if (t2 > 0f) t = t2;
+            else return;
+        }
+
+        if (t <= 0f) return;
+
+        Vector3 predictedPoint = launchPosition + initialVelocity * t + 0.5f * gravity * t * t;
+        RegisterCalibrationHit(predictedPoint);
+    }
+
+    // Logica di accumulo condivisa: riceve un punto (reale o predetto analiticamente) e lo
+    // somma alla media dei tiri di calibrazione.
     public void RegisterCalibrationHit(Vector3 worldHitPoint)
     {
         if (!IsCalibrating) return;
