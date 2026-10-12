@@ -86,10 +86,16 @@ public class DesktopAimSimulator : MonoBehaviour
         dotGO.transform.SetParent(canvasGO.transform, false);
 
         reticleRect = dotGO.GetComponent<RectTransform>();
-        reticleRect.sizeDelta = new Vector2(14f, 14f);
+        reticleRect.sizeDelta = new Vector2(32f, 32f);
 
         reticleImage = dotGO.AddComponent<Image>();
-        reticleImage.color = new Color(1f, 0.15f, 0.15f, 0.9f);
+        reticleImage.color = new Color(1f, 0.15f, 0.15f, 0.95f);
+
+        // Bordo bianco per restare visibile anche su sfondi chiari/rossastri, dove un
+        // pallino rosso pieno si confonde facilmente con lo sfondo.
+        Outline reticleOutline = dotGO.AddComponent<Outline>();
+        reticleOutline.effectColor = Color.white;
+        reticleOutline.effectDistance = new Vector2(2f, -2f);
     }
 
     void Update()
