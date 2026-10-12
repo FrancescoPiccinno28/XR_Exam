@@ -46,7 +46,16 @@ public class DesktopAimSimulator : MonoBehaviour
     [Header("Puntino di mira (solo desktop)")]
     public bool autoCreateReticle = true;
 
-    bool desktopMode;
+    // NOTA IMPORTANTE: non va calcolato una sola volta in Start() e congelato - con Quest
+    // Link/Air Link il dispositivo XR spesso diventa "attivo" un istante DOPO che Start() e'
+    // gia' girato. Se lo si leggesse una sola volta qui, lo script potrebbe restare bloccato
+    // in modalita' desktop per tutta la sessione anche quando il visore e' gia' collegato, e
+    // da quel momento sovrascriverebbe ogni frame la rotazione di ArrowSpawnPoint con un
+    // raggio calcolato dal mouse desktop - che in VR non ha alcun significato (da qui mire
+    // impazzite/frecce sparate a caso col visore). Per questo il controllo e' ripetuto ad ogni
+    // frame in Update(), cosi' lo script si disattiva da solo nel momento esatto in cui il
+    // visore diventa attivo, qualunque sia il timing.
+    bool reticleBuilt;
 
     GameObject canvasGO;
     RectTransform reticleRect;
@@ -54,24 +63,9 @@ public class DesktopAimSimulator : MonoBehaviour
 
     void Start()
     {
-        desktopMode = !UnityEngine.XR.XRSettings.isDeviceActive;
-
         if (referenceCamera == null)
         {
             referenceCamera = Camera.main;
-        }
-
-        if (desktopMode)
-        {
-            // Il cursore deve restare libero e visibile: la mira si basa sulla
-            // sua posizione assoluta sullo schermo, non su un "look" bloccato.
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-
-            if (autoCreateReticle)
-            {
-                BuildReticle();
-            }
         }
     }
 
@@ -100,7 +94,35 @@ public class DesktopAimSimulator : MonoBehaviour
 
     void Update()
     {
-        if (!desktopMode || arrowSpawnPoint == null || referenceCamera == null) return;
+        // Controllo live, non una flag congelata: vedi nota sopra su reticleBuilt/Start().
+        if (UnityEngine.XR.XRSettings.isDeviceActive)
+        {
+            // Il visore e' (ora) attivo: niente overlay desktop, la mira resta quella del
+            // controller (piu' l'eventuale calibrazione), questo script non deve toccare nulla.
+            if (reticleImage != null)
+            {
+                reticleImage.enabled = false;
+            }
+            return;
+        }
+
+        if (!reticleBuilt)
+        {
+            // Primo frame in cui siamo sicuri di essere davvero in desktop: solo ora libera e
+            // mostra il cursore e crea il pallino, non prima (eviterebbe falsi positivi se il
+            // visore si attiva con un frame di ritardo rispetto a Start()).
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            if (autoCreateReticle)
+            {
+                BuildReticle();
+            }
+
+            reticleBuilt = true;
+        }
+
+        if (arrowSpawnPoint == null || referenceCamera == null) return;
 
         Vector2 mouseScreenPos = Mouse.current != null
             ? Mouse.current.position.ReadValue()
