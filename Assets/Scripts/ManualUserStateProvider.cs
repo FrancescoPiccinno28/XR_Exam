@@ -1,7 +1,7 @@
 using UnityEngine;
 using System;
 
-public class ManualUserStateProvider : MonoBehaviour
+public class ManualUserStateProvider : MonoBehaviour, IUserStateProvider
 {
    public static ManualUserStateProvider Instance { get; private set; }
    public event Action<UserState> OnStateUpdated;

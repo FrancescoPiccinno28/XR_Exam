@@ -15,6 +15,9 @@ public class PlayerStateController : MonoBehaviour
     [Range(0f, 1f)] public float cognitiveLoad;
     [Range(0f, 1f)] public float confidence = 1f;
 
+    [Header("Livello di attenzione (specchio, calcolato da AdaptivePolicyManager)")]
+    [Range(0f, 1f)] public float attentionLevel;
+
     public bool autoCreateUI = true;
 
     void Awake()
@@ -33,6 +36,21 @@ public class PlayerStateController : MonoBehaviour
 
         // Sincronizza subito il provider manuale con i valori di default degli slider.
         PushManualState();
+
+        // NUOVO: finche' non esiste una vera selezione di modalita' (Step 11), il provider
+        // attivo della policy e' sempre quello manuale.
+        if (AdaptivePolicyManager.Instance != null)
+        {
+            AdaptivePolicyManager.Instance.SetActiveProvider(ManualUserStateProvider.Instance);
+            // Specchio di sola visualizzazione dell'output della policy: usato da debug/
+            // Inspector e, allo Step 15, da ShotLogger per registrare attentionLevel nel CSV.
+            AdaptivePolicyManager.Instance.OnAdaptiveOutputUpdated += OnAdaptiveOutputUpdated;
+        }
+    }
+
+    void OnAdaptiveOutputUpdated(AdaptiveOutput output)
+    {
+        attentionLevel = output.attentionLevel;
     }
 
     void BuildUI()
