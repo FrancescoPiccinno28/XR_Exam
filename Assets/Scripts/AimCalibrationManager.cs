@@ -20,6 +20,13 @@ using UnityEngine.UI;
 // Finita la calibrazione (corretta o gia' allineata che fosse) il gioco vero
 // parte subito dopo: IsCalibrating passa a false e TargetCalibrationListener
 // smette di intercettare i colpi, che da quel momento sono normali tiri di gioco.
+//
+// Durante la calibrazione, se si sta usando il visore, un piccolo mirino 3D
+// (una sfera rossa) segue la direzione di ArrowSpawnPoint cosi' da vedere dove
+// si sta puntando mentre si fanno i 5 tiri. Appena la calibrazione finisce il
+// mirino viene rimosso: durante il gioco vero il visore resta libero da overlay
+// (da desktop invece il mirino equivalente lo gestisce DesktopAimSimulator,
+// sempre attivo, perche' li' serve anche a verificare manualmente la mira).
 public class AimCalibrationManager : MonoBehaviour
 {
     public static AimCalibrationManager Instance { get; private set; }
@@ -43,13 +50,29 @@ public class AimCalibrationManager : MonoBehaviour
     public bool autoCreateUI = true;
     public Text instructionText;
 
+    [Header("Mirino 3D (solo visore, solo durante la calibrazione)")]
+    [Tooltip("Se true crea una piccola sfera rossa che segue la direzione di ArrowSpawnPoint mentre la calibrazione e' in corso (solo quando un visore e' attivo: da desktop il mirino lo gestisce gia' DesktopAimSimulator). Sparisce non appena la calibrazione finisce.")]
+    public bool autoCreateAimMarker = true;
+
     // true finche' la calibrazione e' in corso: TargetCalibrationListener controlla
     // questo flag per sapere se un impatto va contato come tiro di calibrazione.
     public bool IsCalibrating { get; private set; } = true;
 
+    // Offset di rotazione risultante dalla calibrazione, da applicare OGNI FRAME
+    // in aggiunta alla direzione di mira "grezza" di chi guida l'aim da desktop
+    // (DesktopAimSimulator), perche' quello script ricalcola la rotazione di
+    // ArrowSpawnPoint a ogni frame da zero in base al mouse e altrimenti
+    // cancellerebbe la correzione subito dopo che viene applicata.
+    // In VR invece non serve leggerlo esplicitamente: la correzione sotto viene
+    // scritta una sola volta su ArrowSpawnPoint, e la gerarchia dei Transform
+    // (figlio del controller) la ricompone automaticamente ogni frame da sola.
+    // Resta Quaternion.identity se la mira era gia' allineata.
+    public Quaternion CalibrationOffset { get; private set; } = Quaternion.identity;
+
     int shotsRegistered;
     Vector3 hitPointSum;
     GameObject canvasGO;
+    GameObject aimMarker;
 
     void Awake()
     {
@@ -65,7 +88,17 @@ public class AimCalibrationManager : MonoBehaviour
             BuildUI();
         }
 
+        if (autoCreateAimMarker)
+        {
+            BuildAimMarker();
+        }
+
         UpdateInstructions();
+    }
+
+    void Update()
+    {
+        UpdateAimMarker();
     }
 
     void BuildUI()
@@ -104,6 +137,55 @@ public class AimCalibrationManager : MonoBehaviour
         outline.effectDistance = new Vector2(2f, -2f);
     }
 
+    void BuildAimMarker()
+    {
+        aimMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        aimMarker.name = "CalibrationAimMarker";
+
+        // Non deve interferire con la fisica (collisioni con la freccia, raycast, ecc.):
+        // serve solo come indicatore visivo.
+        Collider markerCollider = aimMarker.GetComponent<Collider>();
+        if (markerCollider != null)
+        {
+            Destroy(markerCollider);
+        }
+
+        aimMarker.transform.localScale = Vector3.one * 0.05f;
+
+        Renderer markerRenderer = aimMarker.GetComponent<Renderer>();
+        if (markerRenderer != null)
+        {
+            markerRenderer.material.color = new Color(1f, 0.15f, 0.15f, 1f);
+        }
+
+        // Visibile solo mentre e' attivo un visore: da desktop il compito e' gia'
+        // di DesktopAimSimulator (il suo pallino 2D segue direttamente il mouse).
+        aimMarker.SetActive(false);
+    }
+
+    void UpdateAimMarker()
+    {
+        if (aimMarker == null) return;
+
+        bool shouldShow = IsCalibrating
+            && arrowSpawnPoint != null
+            && UnityEngine.XR.XRSettings.isDeviceActive;
+
+        if (aimMarker.activeSelf != shouldShow)
+        {
+            aimMarker.SetActive(shouldShow);
+        }
+
+        if (shouldShow)
+        {
+            float distance = targetFace != null
+                ? Vector3.Distance(arrowSpawnPoint.position, targetFace.position)
+                : 3f;
+
+            aimMarker.transform.position = arrowSpawnPoint.position + arrowSpawnPoint.forward * distance;
+        }
+    }
+
     void UpdateInstructions()
     {
         if (instructionText == null) return;
@@ -138,6 +220,12 @@ public class AimCalibrationManager : MonoBehaviour
     {
         IsCalibrating = false;
 
+        if (aimMarker != null)
+        {
+            Destroy(aimMarker);
+            aimMarker = null;
+        }
+
         string resultMessage;
 
         if (arrowSpawnPoint != null && targetFace != null)
@@ -168,6 +256,7 @@ public class AimCalibrationManager : MonoBehaviour
                 // da ora in avanti, mirare al centro fa davvero arrivare la freccia al centro.
                 Quaternion correction = Quaternion.FromToRotation(actualDirection, desiredDirection);
                 arrowSpawnPoint.rotation = correction * arrowSpawnPoint.rotation;
+                CalibrationOffset = correction;
 
                 resultMessage = "Calibrazione completata, mira allineata!";
             }

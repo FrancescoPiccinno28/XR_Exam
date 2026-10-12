@@ -1817,6 +1817,7 @@ MonoBehaviour:
   missToleranceMeters: 0.08
   autoCreateUI: 1
   instructionText: {fileID: 0}
+  autoCreateAimMarker: 1
 --- !u!1 &174579182
 GameObject:
   m_ObjectHideFlags: 0
@@ -1863,11 +1864,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   arrowSpawnPoint: {fileID: 414651268}
   referenceCamera: {fileID: 812345671}
-  lookSensitivity: 0.15
-  maxYawDegrees: 45
-  maxPitchDegrees: 30
+  targetFace: {fileID: 71948967}
   autoCreateReticle: 1
-  reticleAimDistance: 5
 --- !u!20 &812345671 stripped
 Camera:
   m_CorrespondingSourceObject: {fileID: 1767192439, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}

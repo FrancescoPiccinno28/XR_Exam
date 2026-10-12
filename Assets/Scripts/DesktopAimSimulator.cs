@@ -4,33 +4,49 @@ using UnityEngine.UI;
 
 // Permette di testare la mira (e quindi la calibrazione) anche senza il visore.
 // Quando NON c'e' un dispositivo XR attivo (es. Play da desktop senza Quest Link
-// collegato), il mouse/trackpad ruota ArrowSpawnPoint esattamente come farebbe il
-// controller destro in VR, e un puntino rosso a schermo mostra dove sta puntando
-// in questo momento - utile per vedere subito se la calibrazione porta davvero
-// al centro del bersaglio. In VR questo script non fa nulla: la rotazione resta
-// quella tracciata dal controller (piu' la calibrazione), esattamente come oggi.
+// collegato), la posizione ASSOLUTA del cursore del mouse sullo schermo determina
+// la direzione di mira di ArrowSpawnPoint.
+//
+// Il raggio dal cursore parte dalla CAMERA, ma ArrowSpawnPoint lancia da una
+// posizione diversa (e' figlio del controller destro, spostato rispetto alla
+// camera): usare la stessa direzione del raggio della camera come direzione di
+// lancio introdurrebbe un errore di parallasse che cambia con la distanza dal
+// bersaglio (tipicamente: mirare al centro fa arrivare la freccia spostata, e
+// lo spostamento e' diverso punto per punto sul bersaglio). Per evitarlo si
+// calcola il punto 3D reale verso cui punta il cursore (intersecando il raggio
+// della camera col piano del bersaglio, cosi' la profondita' e' quella giusta),
+// e si orienta ArrowSpawnPoint VERSO QUEL PUNTO a partire dalla sua vera
+// posizione: cosi' mirare in un punto porta davvero (circa) la freccia in
+// quel punto, qualunque sia la distanza o la zona del bersaglio.
+//
+// Sopra questa direzione "grezza" (gia' corretta per la parallasse) si applica
+// poi l'eventuale offset della calibrazione, che si occupa del resto (piccoli
+// errori residui, caduta per gravita' lungo il volo).
+//
+// Un puntino rosso segue esattamente il cursore, solo come mirino visivo.
+//
+// In VR questo script non fa nulla: la rotazione resta quella tracciata dal
+// controller (piu' la calibrazione), esattamente come oggi - il controller non
+// ha questo problema di parallasse, perche' la sua direzione e' tracciata
+// direttamente dal dispositivo, non derivata da un raggio con un'origine diversa.
+// Il mirino 3D per il visore (solo durante la calibrazione) lo gestisce invece
+// AimCalibrationManager.
 public class DesktopAimSimulator : MonoBehaviour
 {
     [Header("Riferimenti")]
     [Tooltip("Lo stesso ArrowSpawnPoint usato da BowShooter.")]
     public Transform arrowSpawnPoint;
 
-    [Tooltip("Camera usata per proiettare il puntino a schermo. Se vuoto usa Camera.main.")]
+    [Tooltip("Camera usata per tracciare il raggio dal cursore. Se vuoto usa Camera.main.")]
     public Camera referenceCamera;
 
-    [Header("Sensibilita' mouse/trackpad")]
-    public float lookSensitivity = 0.15f;
-    public float maxYawDegrees = 45f;
-    public float maxPitchDegrees = 30f;
+    [Tooltip("Il bersaglio (lo stesso TargetFace usato da AimCalibrationManager): serve per capire a quale profondita' si trova il punto che il cursore sta indicando, cosi' da correggere la parallasse. Se vuoto si usa una distanza fissa di 5 metri.")]
+    public Transform targetFace;
 
     [Header("Puntino di mira (solo desktop)")]
     public bool autoCreateReticle = true;
-    public float reticleAimDistance = 5f;
 
     bool desktopMode;
-    Quaternion baseLocalRotation;
-    float yaw;
-    float pitch;
 
     GameObject canvasGO;
     RectTransform reticleRect;
@@ -38,23 +54,24 @@ public class DesktopAimSimulator : MonoBehaviour
 
     void Start()
     {
-        // Se nessun dispositivo XR sta renderizzando in stereo, siamo su desktop:
-        // in VR questo e' sempre true e lo script resta inattivo.
         desktopMode = !UnityEngine.XR.XRSettings.isDeviceActive;
-
-        if (arrowSpawnPoint != null)
-        {
-            baseLocalRotation = arrowSpawnPoint.localRotation;
-        }
 
         if (referenceCamera == null)
         {
             referenceCamera = Camera.main;
         }
 
-        if (desktopMode && autoCreateReticle)
+        if (desktopMode)
         {
-            BuildReticle();
+            // Il cursore deve restare libero e visibile: la mira si basa sulla
+            // sua posizione assoluta sullo schermo, non su un "look" bloccato.
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            if (autoCreateReticle)
+            {
+                BuildReticle();
+            }
         }
     }
 
@@ -83,36 +100,53 @@ public class DesktopAimSimulator : MonoBehaviour
 
     void Update()
     {
-        if (!desktopMode || arrowSpawnPoint == null) return;
+        if (!desktopMode || arrowSpawnPoint == null || referenceCamera == null) return;
 
-        ReadLookInput();
+        Vector2 mouseScreenPos = Mouse.current != null
+            ? Mouse.current.position.ReadValue()
+            : new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
 
-        Quaternion desktopLook = Quaternion.Euler(-pitch, yaw, 0f);
-        arrowSpawnPoint.localRotation = baseLocalRotation * desktopLook;
+        Ray cameraRay = referenceCamera.ScreenPointToRay(mouseScreenPos);
 
-        UpdateReticle();
-    }
-
-    void ReadLookInput()
-    {
-        Vector2 delta = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
-
-        yaw = Mathf.Clamp(yaw + delta.x * lookSensitivity, -maxYawDegrees, maxYawDegrees);
-        pitch = Mathf.Clamp(pitch + delta.y * lookSensitivity, -maxPitchDegrees, maxPitchDegrees);
-    }
-
-    void UpdateReticle()
-    {
-        if (reticleImage == null || referenceCamera == null) return;
-
-        Vector3 aimPoint = arrowSpawnPoint.position + arrowSpawnPoint.forward * reticleAimDistance;
-        Vector3 screenPoint = referenceCamera.WorldToScreenPoint(aimPoint);
-
-        bool visible = screenPoint.z > 0f;
-        reticleImage.enabled = visible;
-        if (visible)
+        // Punto 3D reale verso cui punta il cursore, alla profondita' del
+        // bersaglio (non alla profondita' arbitraria di un raggio che parte
+        // dalla camera): e' questo che elimina l'errore di parallasse.
+        Vector3 aimWorldPoint;
+        if (targetFace != null)
         {
-            reticleRect.position = screenPoint;
+            Plane targetPlane = new Plane(referenceCamera.transform.forward, targetFace.position);
+            if (targetPlane.Raycast(cameraRay, out float enter))
+            {
+                aimWorldPoint = cameraRay.GetPoint(enter);
+            }
+            else
+            {
+                aimWorldPoint = cameraRay.GetPoint(5f);
+            }
+        }
+        else
+        {
+            aimWorldPoint = cameraRay.GetPoint(5f);
+        }
+
+        // Direzione "grezza": da dove parte DAVVERO la freccia (ArrowSpawnPoint)
+        // verso il punto che il cursore sta indicando - non la direzione del
+        // raggio della camera presa cosi' com'e'.
+        Vector3 rawDirection = (aimWorldPoint - arrowSpawnPoint.position).normalized;
+        Quaternion rawAimRotation = Quaternion.LookRotation(rawDirection, Vector3.up);
+
+        // Correzione della calibrazione (identita' se non ancora calcolata o se
+        // la mira era risultata gia' allineata). Va applicata ogni frame qui,
+        // perche' questo script ricalcola la rotazione da zero ad ogni frame.
+        Quaternion calibrationOffset = AimCalibrationManager.Instance != null
+            ? AimCalibrationManager.Instance.CalibrationOffset
+            : Quaternion.identity;
+
+        arrowSpawnPoint.rotation = calibrationOffset * rawAimRotation;
+
+        if (reticleRect != null)
+        {
+            reticleRect.position = mouseScreenPos;
         }
     }
 }
