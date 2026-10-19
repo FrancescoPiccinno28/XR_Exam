@@ -5,8 +5,7 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="31f37e83-2b4b-4a42-a6a1-edd81035eed0" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/.idea.XR_Exam/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.XR_Exam/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/Scripts/ArrowAimController.cs" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/Scripts/ArrowAimController.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Assets/Scripts/ParameterDispatcher.cs" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/Scripts/ParameterDispatcher.cs" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -111,7 +110,7 @@
       <workItem from="1791361847435" duration="225000" />
       <workItem from="1791362128966" duration="915000" />
       <workItem from="1791798245261" duration="982000" />
-      <workItem from="1792399939136" duration="3121000" />
+      <workItem from="1792399939136" duration="3594000" />
     </task>
     <servers />
   </component>

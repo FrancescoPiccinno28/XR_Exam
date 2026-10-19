@@ -19,7 +19,7 @@ public class ParameterDispatcher : MonoBehaviour
     Volume focusVolume;
     DepthOfField depthOfField;
     
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
     {
         GameObject go = new GameObject("ParameterDispatcher");
@@ -75,6 +75,7 @@ public class ParameterDispatcher : MonoBehaviour
         GameObject volumeGO = new GameObject("Focus Blur Volume");
         volumeGO.transform.SetParent(transform, false);
 
+        focusVolume = volumeGO.AddComponent<Volume>();
         focusVolume.isGlobal = true;
         focusVolume.priority = 10f;
         focusVolume.weight = 0f;
