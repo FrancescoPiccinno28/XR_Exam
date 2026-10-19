@@ -20,6 +20,24 @@ public class PlayerStateController : MonoBehaviour
 
     public bool autoCreateUI = true;
 
+    [Header("Distrattori (leggono i comandi da ParameterDispatcher)")]
+    public bool enablePerhiperalLights = true;
+
+    public bool enableMovingDistractors = true;
+
+    void SetupDistractors()
+    {
+        if (enablePerhiperalLights)
+        {
+            GameObject lightsGO = new GameObject("Peripheral Light Distractors");
+            lightsGO.transform.SetParent(transform, false);
+            lightsGO.AddComponent<PeripheralLightDistractor>();
+        }
+
+     
+    }
+
+
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -34,6 +52,7 @@ public class PlayerStateController : MonoBehaviour
             BuildUI();
         }
 
+        SetupDistractors();
         // Sincronizza subito il provider manuale con i valori di default degli slider.
         PushManualState();
 
