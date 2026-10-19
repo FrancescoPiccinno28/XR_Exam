@@ -502,7 +502,7 @@ public class ArrowAimController : MonoBehaviour
         GameObject dot = new GameObject("ReticleDot", typeof(RectTransform));
         dot.transform.SetParent(reticleCanvasGO.transform, false);
         reticleRect = dot.GetComponent<RectTransform>();
-        reticleRect.sizeDelta = new Vector2(72f, 72f);
+        reticleRect.sizeDelta = new Vector2(14f, 14f);
 
         reticleImage = dot.AddComponent<Image>();
         reticleImage.color = new Color(1f, 0.15f, 0.15f, 0.95f);
@@ -510,7 +510,7 @@ public class ArrowAimController : MonoBehaviour
 
         Outline outline = dot.AddComponent<Outline>();
         outline.effectColor = Color.white;
-        outline.effectDistance = new Vector2(4f, -4f);
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
     }
 
     // ---------------- Taratura: ripristino e stampa dei valori ----------------
