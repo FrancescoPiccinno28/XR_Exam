@@ -58,8 +58,14 @@ public class BowShooter : MonoBehaviour
 
         if (action.WasPressedThisFrame() && cooldownTimer <= 0f)
         {
-            isCharging = true;
-            chargeStartTime = Time.time;
+            // Nel visore, se il laser destro sta puntando il pannello di taratura il grilletto
+            // serve a cliccare la UI: in quel caso non si carica nessun tiro.
+            bool pointingAtUI = ArrowAimController.Instance != null && ArrowAimController.Instance.IsRightLaserOverUI();
+            if (!pointingAtUI)
+            {
+                isCharging = true;
+                chargeStartTime = Time.time;
+            }
         }
         if (isCharging)
         {
@@ -80,6 +86,13 @@ public class BowShooter : MonoBehaviour
     void Shoot(float speed, float prepTime)
     {
         if (arrowPrefab == null || spawnPoint == null) return;
+
+        // Ricalcola la mira ADESSO, con la velocita' reale di questo tiro: la direzione di
+        // spawnPoint e' quindi quella esatta dell'istante del rilascio.
+        if (ArrowAimController.Instance != null)
+        {
+            ArrowAimController.Instance.PrepareShot(speed);
+        }
 
         GameObject arrow = Instantiate(arrowPrefab, spawnPoint.position, spawnPoint.rotation);
         ArrowController controller = arrow.GetComponent<ArrowController>();

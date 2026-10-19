@@ -1359,8 +1359,8 @@ MonoBehaviour:
   arrowPrefab: {fileID: 965214001, guid: 0783717f721a4d0aa7aa06d2dec77903, type: 3}
   spawnPoint: {fileID: 414651268}
   fireAction: {fileID: -1269536459203634095, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  minLaunchSpeed: 30
-  maxLaunchSpeed: 50
+  minLaunchSpeed: 55
+  maxLaunchSpeed: 75
   timeToMaxCharge: 1.5
   cooldown: 0.5
   currentCharge01: 0
@@ -1829,7 +1829,7 @@ GameObject:
   - component: {fileID: 249772719}
   - component: {fileID: 249772718}
   m_Layer: 0
-  m_Name: DesktopAimSimulator
+  m_Name: ArrowAimController
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1863,7 +1863,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   arrowSpawnPoint: {fileID: 414651268}
-  referenceCamera: {fileID: 812345671}
+  referenceCamera: {fileID: 0}
   targetFace: {fileID: 71948967}
   autoCreateReticle: 1
 --- !u!20 &812345671 stripped

@@ -3913,7 +3913,7 @@
                 {
                     "name": "",
                     "id": "0f3c2e8d-8803-41d8-bac2-acb0ccd59ab0",
-                    "path": "<XRController>/{TriggerButton}",
+                    "path": "<XRController>{RightHand}/{TriggerButton}",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
