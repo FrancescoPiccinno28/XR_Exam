@@ -125,7 +125,7 @@ public class AimTuningPanel : MonoBehaviour
         AddText("TARATURA MIRA", 34, FontStyle.Bold, Color.white, 44);
         AddText("Visore: laser e grilletto SINISTRO, tasto X nasconde.  Desktop: mouse, tasto T.", 20, FontStyle.Italic, new Color(0.75f, 0.75f, 0.8f), 30);
 
-        readoutText = AddText("", 20, FontStyle.Normal, new Color(1f, 0.92f, 0.55f), 170);
+        readoutText = AddText("", 20, FontStyle.Normal, new Color(1f, 0.92f, 0.55f), 215);
 
         AddHeader("PUNTO DI SPARO (rispetto al controller destro)");
         AddSlider("Spostamento X, destra +", -0.3f, 0.3f, "0.000 m", () => aim.spawnOffsetX, v => aim.spawnOffsetX = v);
@@ -148,6 +148,7 @@ public class AimTuningPanel : MonoBehaviour
         }
         AddToggle("Ignora collisioni col corpo del giocatore", () => aim.ignorePlayerRigCollisions, v => aim.ignorePlayerRigCollisions = v);
         AddToggle("Freccia orientata lungo la traiettoria", () => aim.alignArrowToVelocity, v => aim.alignArrowToVelocity = v);
+        AddToggle("Scia azzurra dietro la freccia", () => aim.showArrowTrail, v => aim.showArrowTrail = v);
 
         AddHeader("SEGNI SUL BERSAGLIO");
         AddToggle("Rosso: punto mirato", () => aim.showAimMarker, v => aim.showAimMarker = v);

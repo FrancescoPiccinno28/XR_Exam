@@ -101,6 +101,11 @@ public class AimDebugVisuals : MonoBehaviour
 
         // Riepilogo numerico.
         string summary = $"ULTIMO TIRO - velocita' {shot.speed:0} m/s - ";
+        string launchInfo = shot.valid && shot.hadHead
+            ? $"\nPartita da: {Mathf.Abs(shot.launchRelativeToHead.x) * 100f:0} cm a {(shot.launchRelativeToHead.x >= 0f ? "destra" : "sinistra")}, "
+              + $"{Mathf.Abs(shot.launchRelativeToHead.y) * 100f:0} cm {(shot.launchRelativeToHead.y >= 0f ? "sopra" : "sotto")}, "
+              + $"{shot.launchRelativeToHead.z * 100f:0} cm davanti agli occhi"
+            : "";
         if (onTargetFace)
         {
             summary += $"bersaglio colpito, punteggio {score}";
@@ -122,6 +127,7 @@ public class AimDebugVisuals : MonoBehaviour
             summary += $"bersaglio mancato (colpito: {hitObjectName})";
         }
 
+        summary += launchInfo;
         LastShotSummary = summary;
         Debug.Log("[Mira] " + summary.Replace("\n", " | "));
     }

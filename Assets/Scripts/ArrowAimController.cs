@@ -93,6 +93,9 @@ public class ArrowAimController : MonoBehaviour
     [Tooltip("La freccia ruota durante il volo seguendo la traiettoria (la punta va avanti e si conficca con l'angolo giusto).")]
     public bool alignArrowToVelocity = true;
 
+    [Tooltip("Scia azzurra dietro ogni freccia: mostra il percorso reale (utile in taratura).")]
+    public bool showArrowTrail = true;
+
     [Header("Debug visivo (segni piatti sulla superficie del bersaglio)")]
     [Tooltip("Disco ROSSO: il punto mirato (dove il laser tocca il bersaglio).")]
     public bool showAimMarker = true;
@@ -129,6 +132,8 @@ public class ArrowAimController : MonoBehaviour
         public Vector3 predictedImpact;
         public float speed;
         public Vector3 launchPosition;
+        public bool hadHead;
+        public Vector3 launchRelativeToHead; // x = destra, y = su, z = avanti, in metri, rispetto agli occhi
     }
     public ShotRecord LastShot { get; private set; }
 
@@ -144,7 +149,7 @@ public class ArrowAimController : MonoBehaviour
     struct TuningSnapshot
     {
         public float sx, sy, sz, yaw, pitch, gravityScale, markerSize, minSpeed, maxSpeed;
-        public bool stabilized, compensate, ignoreRig, align, showAim, showPredicted, showImpacts;
+        public bool stabilized, compensate, ignoreRig, align, trail, showAim, showPredicted, showImpacts;
     }
     TuningSnapshot defaults;
 
@@ -213,7 +218,11 @@ public class ArrowAimController : MonoBehaviour
             hadPrediction = HasPredictedImpact,
             predictedImpact = PredictedImpact,
             speed = speed,
-            launchPosition = arrowSpawnPoint != null ? arrowSpawnPoint.position : Vector3.zero
+            launchPosition = arrowSpawnPoint != null ? arrowSpawnPoint.position : Vector3.zero,
+            hadHead = Camera.main != null && arrowSpawnPoint != null,
+            launchRelativeToHead = Camera.main != null && arrowSpawnPoint != null
+                ? Camera.main.transform.InverseTransformPoint(arrowSpawnPoint.position)
+                : Vector3.zero
         };
     }
 
@@ -516,7 +525,7 @@ public class ArrowAimController : MonoBehaviour
             minSpeed = bowShooter != null ? bowShooter.minLaunchSpeed : 0f,
             maxSpeed = bowShooter != null ? bowShooter.maxLaunchSpeed : 0f,
             stabilized = useStabilizedLaser, compensate = compensateGravity,
-            ignoreRig = ignorePlayerRigCollisions, align = alignArrowToVelocity,
+            ignoreRig = ignorePlayerRigCollisions, align = alignArrowToVelocity, trail = showArrowTrail,
             showAim = showAimMarker, showPredicted = showPredictedImpactMarker, showImpacts = showImpactMarkers
         };
     }
@@ -528,6 +537,7 @@ public class ArrowAimController : MonoBehaviour
         arrowGravityScale = defaults.gravityScale; markerSize = defaults.markerSize;
         useStabilizedLaser = defaults.stabilized; compensateGravity = defaults.compensate;
         ignorePlayerRigCollisions = defaults.ignoreRig; alignArrowToVelocity = defaults.align;
+        showArrowTrail = defaults.trail;
         showAimMarker = defaults.showAim; showPredictedImpactMarker = defaults.showPredicted;
         showImpactMarkers = defaults.showImpacts;
         if (bowShooter != null)
