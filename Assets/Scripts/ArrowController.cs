@@ -53,6 +53,30 @@ public class ArrowController : MonoBehaviour
         rb.isKinematic = true;
         rb.useGravity = false;
         rb.interpolation = RigidbodyInterpolation.None;
+
+        EnsureStereoSafeMaterials();
+    }
+
+    // Una parte della freccia SENZA materiale viene disegnata da Unity con lo shader di errore,
+    // che non supporta il rendering stereo "Single Pass Instanced" del visore: nel visore la
+    // si vedrebbe solo in un occhio e spostata (da desktop invece sembra tutto a posto). Il
+    // prefab ora ha ArrowMat assegnato; questo e' solo un paracadute nel caso manchi di nuovo.
+    void EnsureStereoSafeMaterials()
+    {
+        Material fallback = null;
+        foreach (Renderer rend in GetComponentsInChildren<Renderer>())
+        {
+            if (rend.sharedMaterial != null) continue;
+
+            if (fallback == null)
+            {
+                Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+                if (lit == null) return;
+                fallback = new Material(lit) { color = new Color(1f, 0.55f, 0.1f) };
+            }
+            rend.sharedMaterial = fallback;
+            Debug.LogWarning($"[Freccia] '{rend.name}' non aveva un materiale: assegnato un materiale URP di riserva.");
+        }
     }
 
     // Chiamato da BowShooter al momento del rilascio.
