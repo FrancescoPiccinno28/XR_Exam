@@ -34,6 +34,12 @@ public class PlayerStateController : MonoBehaviour
             lightsGO.AddComponent<PeripheralLightDistractor>();
         }
 
+        if (enableMovingDistractors)
+        {
+            GameObject movingGO = new GameObject("Parhiperal Light Distractors");
+            movingGO.transform.SetParent(transform,false);
+            movingGO.AddComponent<MovingDistractorSpawner>();
+        }
      
     }
 
