@@ -20,8 +20,16 @@ public class AdaptivePolicyManager : MonoBehaviour
 
     [Header("Moltiplicatore distrattori per profilo")]
     public float supportDistractionMultiplier = 0.4f;
+
     public float standardDistractionMultiplier = 1.0f;
     public float challengeDistractionMultiplier = 1.6f;
+
+    [Header("Terzo parametro per profilo")]
+    public float supportPeripheralAttenuation = 0.5f;
+    public float standardNotificationMultiplier = 0.6f;
+    public float challengeNotificationMultiplier = 1.2f;
+    public int maxNotificationsStandard = 2;
+    public int maxNotificationsChallenge = 5;
 
     public AttentionProfile CurrentProfile { get; private set; } = AttentionProfile.Standard;
     public int ProfileTransitionCount { get; private set; }
@@ -93,15 +101,34 @@ public class AdaptivePolicyManager : MonoBehaviour
         float distractionMultiplier = GetDistractionMultiplier(CurrentProfile);
         float distractionIntensity = Mathf.Clamp01(attentionLevel * distractionMultiplier);
 
+        float peripheralAttenuation = 0f;
+        float notificationDistraction = 0f;
+        int notificationCount = 0;
+        if(CurrentProfile == AttentionProfile.Support)
+        {
+            peripheralAttenuation = supportPeripheralAttenuation *(1f-attentionLevel);
+        }
+        else
+        {
+            float notificationMultiplier = (CurrentProfile == AttentionProfile.Challenge)
+            ? challengeNotificationMultiplier
+            : standardNotificationMultiplier;
+            notificationDistraction = Mathf.Clamp01(attentionLevel*notificationMultiplier);
+
+            int maxForProfile = (CurrentProfile == AttentionProfile.Challenge) ? maxNotificationsChallenge:maxNotificationsStandard;
+            notificationCount = Mathf.RoundToInt(maxForProfile * distractionIntensity);
+
+        }
+
         AdaptiveOutput output = new AdaptiveOutput
         {
             profile = CurrentProfile,
             attentionLevel = attentionLevel,
             blurWeight = attentionLevel,
             distractionIntensity = distractionIntensity,
-            peripheralAttenuation = 0f,
-            notificationDistraction = 0f,
-            notificationCount = 0,
+            peripheralAttenuation = peripheralAttenuation,
+            notificationDistraction = notificationDistraction,
+            notificationCount = notificationCount,
         };
 
         CurrentOutput = output;

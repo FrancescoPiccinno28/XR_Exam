@@ -14,10 +14,18 @@ public class ParameterDispatcher : MonoBehaviour
     
     public float CurrentBlurWeight { get; private set; }
     public float CurrentDistractionIntensity { get; private set; }
+
+    public float CurrentPeripheralAttenuation{get; private set;}
+    public float CurrentNotificationDistraction{get; private set;}
+    public int CurrentNotificationCount{get; private set;}
+
     public AttentionProfile CurrentProfile { get; private set; } = AttentionProfile.Standard;
 
     Volume focusVolume;
     DepthOfField depthOfField;
+
+    Volume peripheralVolume;
+    Vignette vignette;
     
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -39,6 +47,8 @@ public class ParameterDispatcher : MonoBehaviour
 
         EnsurePostProcessingOnMainCamera();
         SetupFocusVolume();
+        SetupPeripheralVolume();
+
         if (AdaptivePolicyManager.Instance != null)
         {
             AdaptivePolicyManager.Instance.OnAdaptiveOutputUpdated += Apply;
@@ -52,9 +62,17 @@ public class ParameterDispatcher : MonoBehaviour
         CurrentProfile = output.profile;
         CurrentBlurWeight = output.blurWeight;
         CurrentDistractionIntensity = output.distractionIntensity;
+        CurrentPeripheralAttenuation = Mathf.Clamp01(output.peripheralAttenuation);
+        CurrentNotificationDistraction = Mathf.Clamp01(output.notificationDistraction);
+        CurrentNotificationCount = Mathf.Max(0,output.notificationCount);
+
         if (focusVolume != null)
         {
             focusVolume.weight = CurrentBlurWeight;
+        }
+        if(vignette != null)
+        {
+            vignette.intensity.value = CurrentPeripheralAttenuation;
         }
     }
     
@@ -96,5 +114,33 @@ public class ParameterDispatcher : MonoBehaviour
         depthOfField.highQualitySampling.value = false;
         
         focusVolume.profile = profile;
+    }
+        void SetupPeripheralVolume()
+    {
+        GameObject volumeGO = new GameObject("Peripheral Attenuation Volume");
+        volumeGO.transform.SetParent(transform, false);
+
+        peripheralVolume = volumeGO.AddComponent<Volume>();
+        peripheralVolume.isGlobal = true;
+        peripheralVolume.priority = 11f;
+        peripheralVolume.weight = 1f;
+
+        VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        profile.name = "PeripheralAttenuationProfile";
+        vignette = profile.Add<Vignette>(true);
+
+        vignette.color.overrideState = true;
+        vignette.color.value = Color.black;
+
+        vignette.smoothness.overrideState = true;
+        vignette.smoothness.value = 0.6f;
+
+        vignette.rounded.overrideState = true;
+        vignette.rounded.value = true;
+
+        vignette.intensity.overrideState = true;
+        vignette.intensity.value = 0f;
+
+        peripheralVolume.profile = profile;
     }
 }

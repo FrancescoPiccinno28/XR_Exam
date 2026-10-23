@@ -24,6 +24,7 @@ public class PlayerStateController : MonoBehaviour
     public bool enablePerhiperalLights = true;
 
     public bool enableMovingDistractors = true;
+    public bool enableNotificationDistractor = true;
 
     void SetupDistractors()
     {
@@ -39,6 +40,12 @@ public class PlayerStateController : MonoBehaviour
             GameObject movingGO = new GameObject("Parhiperal Light Distractors");
             movingGO.transform.SetParent(transform,false);
             movingGO.AddComponent<MovingDistractorSpawner>();
+        }
+        if (enableNotificationDistractor)
+        {
+            GameObject notificationGO= new GameObject("Notification Distractor");
+            notificationGO.transform.SetParent(transform, false);
+            notificationGO.AddComponent<NotificationDistractor>();
         }
      
     }
