@@ -51,6 +51,9 @@ public class BowShooter : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+
+        if(!GameModeSelector.GameStarted) return;
+        
         cooldownTimer -= Time.deltaTime;
 
         if (fireAction == null || fireAction.action == null) return;
