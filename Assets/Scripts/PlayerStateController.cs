@@ -57,6 +57,7 @@ public class PlayerStateController : MonoBehaviour
 
     public bool enableMovingDistractors = true;
     public bool enableNotificationDistractor = true;
+    public bool enableBackdropColorDistractor = true;
 
     void SetupDistractors()
     {
@@ -78,6 +79,12 @@ public class PlayerStateController : MonoBehaviour
             GameObject notificationGO= new GameObject("Notification Distractor");
             notificationGO.transform.SetParent(transform, false);
             notificationGO.AddComponent<NotificationDistractor>();
+        }
+        if (enableBackdropColorDistractor)
+        {
+            GameObject backdropGO = new GameObject("Backdrop Color Distractor");
+            backdropGO.transform.SetParent(transform, false);
+            backdropGO.AddComponent<BackdropColorDistractor>();
         }
      
     }
