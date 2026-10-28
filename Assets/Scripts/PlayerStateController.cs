@@ -143,7 +143,7 @@ public class PlayerStateController : MonoBehaviour
         currentMode = mode;
 
 
-        bool slidersInteractable = (mode == AttentionMode.Manual);
+        bool slidersInteractable = (mode == AttentionMode.Manual || mode == AttentionMode.Adaptive);
         if(focusSlider != null) focusSlider.interactable = slidersInteractable;
         if(cognitiveLoadSlider != null) cognitiveLoadSlider.interactable = slidersInteractable;
         if(confidenceSlider != null) confidenceSlider.interactable = slidersInteractable;
@@ -490,6 +490,23 @@ public class PlayerStateController : MonoBehaviour
 
     void PushManualState()
     {
+
+        if (currentMode == AttentionMode.Adaptive)
+        {
+            if (AttentionDataReader.Instance != null)
+            {
+                AttentionDataReader.Instance.ForceOverride(focusLevel,cognitiveLoad,confidence);
+            }
+        }else if (ManualUserStateProvider.Instance != null)
+        {
+            ManualUserStateProvider.Instance.SetState(focusLevel,cognitiveLoad,confidence);
+        }
+        
+        
+        
+        
+        
+        
         if (ManualUserStateProvider.Instance != null)
         {
             ManualUserStateProvider.Instance.SetState(focusLevel, cognitiveLoad, confidence);

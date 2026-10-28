@@ -98,5 +98,20 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
         foreach(float v in values ) sum +=v;
         return sum/values.Count;
     }
+
+    public void ForceOverride(float focus, float cognitiveLoad, float confidence)
+    {
+        if (AttentionDataGenerator.Instance != null)
+        {
+            AttentionDataGenerator.Instance.RebaseFrom(focus,cognitiveLoad,confidence);
+            focusSamples.Clear();
+            cognitiveSamples.Clear();
+            confidenceSamples.Clear();
+            windowTimer = 0f;
+            
+            CurrentState = UserState.Now(focus,cognitiveLoad,confidence);
+            OnStateUpdated?.Invoke(CurrentState);
+        }
+    }
 }
 

@@ -3,6 +3,9 @@ using System;
 using System.IO;
 public class AttentionDataGenerator : MonoBehaviour
 {
+    
+    public static AttentionDataGenerator Instance { get; private set; }
+    
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Bootstrap()
     {
@@ -14,8 +17,8 @@ public class AttentionDataGenerator : MonoBehaviour
     [Header("Random walk (simula un provider esterno)")]
     public float sampleIntervalSeconds = 0.1f;
     [Tooltip("Passo massimo  di variazione per campione di focus/carico cognitivo: piu' basso = variazione piu' graduale.")]
-    public float maxStepPerSample = 0.05f;
-    public float maxConfidenceStepPerSample =0.02f;
+    public float maxStepPerSample = 0.015f;
+    public float maxConfidenceStepPerSample =0.006f;
 
     float focusValue;
     float cognitiveValue;
@@ -24,6 +27,16 @@ public class AttentionDataGenerator : MonoBehaviour
 
     void Awake()
     {
+
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+        
+
         focusValue = UnityEngine.Random.value;
         cognitiveValue = UnityEngine.Random.value;
         confidenceValue = UnityEngine.Random.Range(0.6f,1f);
@@ -70,6 +83,13 @@ public class AttentionDataGenerator : MonoBehaviour
             Debug.LogWarning($"[AttentionDataGenerator] Scrittura campione fallita: {e.Message}");
 
         }
+    }
+
+    public void RebaseFrom(float focus, float cognitiveLoad, float confidence)
+    {
+        focusValue = Mathf.Clamp01(focus);
+        cognitiveValue = Mathf.Clamp01(cognitiveLoad);
+        confidenceValue = Mathf.Clamp01(confidence);
     }
 
 }
