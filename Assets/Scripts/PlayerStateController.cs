@@ -6,6 +6,38 @@ public class PlayerStateController : MonoBehaviour
 {
     public static PlayerStateController Instance { get; private set; }
 
+    public enum AttentionMode
+    {
+        Manual,
+        Adaptive,
+        Test
+    }
+    public struct ModeUsageStats
+    {
+        public int manualActivations;
+        public int adaptiveActivations;
+        public int testActivations;
+        public float manualSeconds;
+        public float adaptiveSeconds;
+        public float testSeconds;
+    }
+
+    [Header("Modalità")]
+    public AttentionMode currentMode = AttentionMode.Manual;
+
+    AttentionMode?mirroredProvider;
+    Text modeStatusText;
+    Text challengeStatusText;
+    [Header("Utilizzo modalita' (sola lettura)")]
+    public int manualActivations;
+    public int adaptiveActivations;
+    public int testActivations;
+    public float manualTotalSeconds;
+    public float adaptiveTotalSeconds;
+    public float testTotalSeconds;
+    float modeSessionStartTime;
+    bool modeTrackingActive;
+
     Slider focusSlider;
     Slider cognitiveLoadSlider;
     Slider confidenceSlider;
@@ -21,14 +53,14 @@ public class PlayerStateController : MonoBehaviour
     public bool autoCreateUI = true;
 
     [Header("Distrattori (leggono i comandi da ParameterDispatcher)")]
-    public bool enablePerhiperalLights = true;
+    public bool enablePeripheralLights = true;
 
     public bool enableMovingDistractors = true;
     public bool enableNotificationDistractor = true;
 
     void SetupDistractors()
     {
-        if (enablePerhiperalLights)
+        if (enablePeripheralLights)
         {
             GameObject lightsGO = new GameObject("Peripheral Light Distractors");
             lightsGO.transform.SetParent(transform, false);
@@ -37,7 +69,7 @@ public class PlayerStateController : MonoBehaviour
 
         if (enableMovingDistractors)
         {
-            GameObject movingGO = new GameObject("Parhiperal Light Distractors");
+            GameObject movingGO = new GameObject("Moving Distractor Spawner");
             movingGO.transform.SetParent(transform,false);
             movingGO.AddComponent<MovingDistractorSpawner>();
         }
@@ -66,23 +98,192 @@ public class PlayerStateController : MonoBehaviour
         }
 
         SetupDistractors();
-        // Sincronizza subito il provider manuale con i valori di default degli slider.
-        PushManualState();
 
-        // NUOVO: finche' non esiste una vera selezione di modalita' (Step 11), il provider
-        // attivo della policy e' sempre quello manuale.
+        // Step 11 (p.51): aggiorna il pulsante "Sfida: ..." quando cambia il profilo.
         if (AdaptivePolicyManager.Instance != null)
         {
-            AdaptivePolicyManager.Instance.SetActiveProvider(ManualUserStateProvider.Instance);
+            AdaptivePolicyManager.Instance.OnProfileChanged += OnProfileChanged;
+        }
+
+        // Applica subito la modalita' di default (Manuale), cosi' la policy ha uno stato
+        // coerente fin dal primo frame, anche prima che GameModeSelector chiami SetMode in
+        // base alla scelta dell'utente.
+        SetMode(currentMode);
+
+        if (AdaptivePolicyManager.Instance != null)
+        {
             // Specchio di sola visualizzazione dell'output della policy: usato da debug/
             // Inspector e, allo Step 15, da ShotLogger per registrare attentionLevel nel CSV.
             AdaptivePolicyManager.Instance.OnAdaptiveOutputUpdated += OnAdaptiveOutputUpdated;
         }
     }
+    public void SetMode(AttentionMode mode)
+    {
+        float now = Time.time;
+        if (modeTrackingActive)
+        {
+            float elapsed = now -modeSessionStartTime;
+            switch (currentMode)
+            {
+                case AttentionMode.Manual: manualTotalSeconds += elapsed; break;
+                case AttentionMode.Adaptive: adaptiveTotalSeconds += elapsed; break;
+                case AttentionMode.Test: testTotalSeconds += elapsed; break;
+            }
+        }
+        modeTrackingActive = true;
+        modeSessionStartTime = now;
 
+        switch (mode)
+        {
+            case AttentionMode.Manual: manualActivations++; break;
+            case AttentionMode.Adaptive: adaptiveActivations++; break;
+            case AttentionMode.Test: testActivations++; break;
+        }
+
+        currentMode = mode;
+
+
+        bool slidersInteractable = (mode == AttentionMode.Manual);
+        if(focusSlider != null) focusSlider.interactable = slidersInteractable;
+        if(cognitiveLoadSlider != null) cognitiveLoadSlider.interactable = slidersInteractable;
+        if(confidenceSlider != null) confidenceSlider.interactable = slidersInteractable;
+
+
+        if(AdaptivePolicyManager.Instance != null)
+        {
+            IUserStateProvider provider;
+            switch (mode)
+            {
+                case AttentionMode.Manual: provider = ManualUserStateProvider.Instance ; break;
+                case AttentionMode.Test: provider = TestSequenceUserStateProvider.Instance; break;
+                default: provider = AttentionDataReader.Instance; break;
+            }
+            AdaptivePolicyManager.Instance.SetActiveProvider(provider);
+        }
+        UnsubscribeDisplayMirror();
+        
+        if(mode == AttentionMode.Manual)
+        {
+            PushManualState();
+        }else if(mode == AttentionMode.Adaptive && AttentionDataReader.Instance != null)
+        {
+            AttentionDataReader.Instance.OnStateUpdated += OnAdaptiveStateUpdated;
+            mirroredProvider = AttentionMode.Adaptive;
+        }else if(mode == AttentionMode.Test && TestSequenceUserStateProvider.Instance != null)
+        {
+            TestSequenceUserStateProvider.Instance.OnStateUpdated += OnAdaptiveStateUpdated;
+            mirroredProvider = AttentionMode.Test;
+        }
+
+        UpdateModeStatusText();
+        UpdateChallengeStatusText();
+    }
+    
+
+    
+    void UnsubscribeDisplayMirror()
+    {
+        if (mirroredProvider == AttentionMode.Adaptive && AttentionDataReader.Instance != null)
+        {
+        AttentionDataReader.Instance.OnStateUpdated -= OnAdaptiveStateUpdated;
+        }
+        else if (mirroredProvider == AttentionMode.Test && TestSequenceUserStateProvider.Instance != null)
+        {
+        TestSequenceUserStateProvider.Instance.OnStateUpdated -= OnAdaptiveStateUpdated;
+        }
+        mirroredProvider = null;
+    }
+
+    public ModeUsageStats GetModeUsageStats()
+    {
+        ModeUsageStats stats = new ModeUsageStats
+        {
+            manualActivations = manualActivations,
+            adaptiveActivations= adaptiveActivations,
+            testActivations = testActivations,
+            manualSeconds = manualTotalSeconds,
+            adaptiveSeconds= adaptiveTotalSeconds,
+            testSeconds = testTotalSeconds,
+        };
+        if (modeTrackingActive)
+        {
+            float liveElapsed = Time.time -modeSessionStartTime;
+            switch (currentMode)
+            {
+                case AttentionMode.Manual: stats.manualSeconds += liveElapsed; break;
+                case AttentionMode.Adaptive: stats.adaptiveSeconds += liveElapsed; break;
+                case AttentionMode.Test: stats.testSeconds += liveElapsed; break;
+            }
+        }
+        return stats;
+    }
+
+    void ToggleMode()
+    {
+        AttentionMode next;
+        switch (currentMode)
+        {
+            case AttentionMode.Manual: next = AttentionMode.Adaptive; break;
+            case AttentionMode.Adaptive: next = AttentionMode.Test; break;
+            default: next = AttentionMode.Manual; break;
+        }
+        SetMode(next);
+    }
+
+    void UpdateModeStatusText()
+    {
+        if(modeStatusText == null) return;
+        string modeName;
+        switch (currentMode)
+        {
+            case AttentionMode.Manual: modeName = "Manuale"; break;
+            case AttentionMode.Adaptive: modeName = "Adattiva"; break;
+            default: modeName = "Test (sequenza)"; break;
+            
+        }
+        modeStatusText.text = $"Modalita': {modeName}\n(clic per cambiare)";
+    }
+
+
+    void OnAdaptiveStateUpdated(UserState state)
+    {
+        focusLevel = state.focus;
+        cognitiveLoad= state.cognitiveLoad;
+        confidence = state.confidence;
+        if (focusSlider != null) focusSlider.SetValueWithoutNotify(focusLevel);
+        if (cognitiveLoadSlider != null) cognitiveLoadSlider.SetValueWithoutNotify(cognitiveLoad);
+        if (confidenceSlider != null) confidenceSlider.SetValueWithoutNotify(confidence);
+    }
     void OnAdaptiveOutputUpdated(AdaptiveOutput output)
     {
         attentionLevel = output.attentionLevel;
+    }
+    
+    void ToggleChallengeType(){
+
+        if (AdaptivePolicyManager.Instance == null) return;
+
+        AttentionProfile current = AdaptivePolicyManager.Instance.CurrentProfile;
+        AttentionProfile next;
+        if (current == AttentionProfile.Support) next = AttentionProfile.Standard;
+        else if (current == AttentionProfile.Standard) next = AttentionProfile.Challenge;
+        else next = AttentionProfile.Support;
+
+        AdaptivePolicyManager.Instance.SetProfile(next);
+    }
+
+
+    void OnProfileChanged(AttentionProfile profile)
+        {
+            UpdateChallengeStatusText();
+
+        }
+
+    void UpdateChallengeStatusText()
+    {
+        if(challengeStatusText == null || AdaptivePolicyManager.Instance == null) return;
+        challengeStatusText.text = $"Sfida: {AdaptivePolicyManager.Instance.CurrentProfile}\n(clic per cambiare)";
+
     }
 
     void BuildUI()
@@ -111,8 +312,78 @@ public class PlayerStateController : MonoBehaviour
         focusSlider = CreateLabeledSlider(panelRect, "FocusSlider", "Focus", new Vector2(0f, -5f), focusLevel, OnFocusChanged);
         cognitiveLoadSlider = CreateLabeledSlider(panelRect, "CognitiveLoadSlider", "Carico cognitivo", new Vector2(0f, -55f), cognitiveLoad, OnCognitiveLoadChanged);
         confidenceSlider = CreateLabeledSlider(panelRect, "ConfidenceSlider", "Confidenza", new Vector2(0f, -105f), confidence, OnConfidenceChanged);
+
+        BuildModeTogglePanel(canvasGO.transform);
+        BuildChallengeTogglePanel(canvasGO.transform);
     }
 
+    void BuildModeTogglePanel(Transform canvasTransform)
+    {
+        GameObject modePanel= new GameObject("ModeTogglePanel", typeof(RectTransform));
+        modePanel.transform.SetParent(canvasTransform, false);
+        RectTransform modePanelRect = modePanel.GetComponent<RectTransform>();
+        modePanelRect.anchorMin = new Vector2(1f, 1f);
+        modePanelRect.anchorMax = new Vector2(1f, 1f);
+        modePanelRect.pivot = new Vector2(1f, 1f);
+        modePanelRect.anchoredPosition = new Vector2(-20f,
+        -20f);
+        modePanelRect.sizeDelta = new Vector2(300f, 70f);
+
+        Image modeBg= modePanel.AddComponent<Image>();
+        modeBg.color = new Color(0.15f, 0.15f, 0.15f, 0.85f);
+
+        Button modeButton = modePanel.AddComponent<Button>();
+        modeButton.targetGraphic = modeBg;
+        modeButton.onClick.AddListener(ToggleMode);
+
+        GameObject modeTextGO= new GameObject("Label", typeof(RectTransform));
+        modeTextGO.transform.SetParent(modePanel.transform, false);
+        RectTransform modeTextRect = modeTextGO.GetComponent<RectTransform>();
+        modeTextRect.anchorMin = Vector2.zero;
+        modeTextRect.anchorMax = Vector2.one;
+        modeTextRect.sizeDelta = Vector2.zero;
+        modeStatusText = modeTextGO.AddComponent<Text>();
+        modeStatusText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        modeStatusText.fontSize = 16;
+        modeStatusText.alignment = TextAnchor.MiddleCenter;
+        modeStatusText.color = Color.white;
+
+        UpdateModeStatusText();
+    }
+
+    void BuildChallengeTogglePanel(Transform canvasTransform)
+    {
+        GameObject challengePanel = new GameObject("ChallengeTogglePanel", typeof(RectTransform));
+        challengePanel.transform.SetParent(canvasTransform, false);
+        RectTransform challengePanelRect= challengePanel.GetComponent<RectTransform>();
+        challengePanelRect.anchorMin = new Vector2(1f, 1f);
+        challengePanelRect.anchorMax = new Vector2(1f, 1f);
+        challengePanelRect.pivot = new Vector2(1f, 1f);
+        challengePanelRect.anchoredPosition = new Vector2(-20f,
+        -100f);
+        challengePanelRect.sizeDelta = new Vector2(300f, 70f);
+
+        Image challengeBg= challengePanel.AddComponent<Image>();
+        challengeBg.color = new Color(0.15f, 0.15f, 0.15f, 0.85f);
+
+        Button challengeButton= challengePanel.AddComponent<Button>();
+        challengeButton.targetGraphic = challengeBg;
+        challengeButton.onClick.AddListener(ToggleChallengeType);
+
+        GameObject challengeTextGO= new GameObject("Label", typeof(RectTransform));
+        challengeTextGO.transform.SetParent(challengePanel.transform, false);
+        RectTransform challengeTextRect= challengeTextGO.GetComponent<RectTransform>();
+        challengeTextRect.anchorMin = Vector2.zero;
+        challengeTextRect.anchorMax = Vector2.one;
+        challengeTextRect.sizeDelta = Vector2.zero;
+        challengeStatusText= challengeTextGO.AddComponent<Text>();
+        challengeStatusText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        challengeStatusText.fontSize = 16;
+        challengeStatusText.alignment = TextAnchor.MiddleCenter;
+        challengeStatusText.color = Color.white;
+        
+        UpdateChallengeStatusText();
+    }
     Slider CreateLabeledSlider(Transform parent, string name, string label, Vector2 anchoredPos, float initialValue, UnityAction<float> onChanged)
     {
         GameObject container = new GameObject(name, typeof(RectTransform));
