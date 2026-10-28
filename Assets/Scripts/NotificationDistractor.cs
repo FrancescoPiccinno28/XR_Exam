@@ -26,6 +26,20 @@ public class NotificationDistractor : MonoBehaviour
     public float minRepositionInterval = 2.5f;
     public float maxRepositionInterval = 6f;
 
+    [Header("Visore (Canvas World Space davanti agli occhi)")]
+    [Tooltip("Distanza dagli occhi del pannello invisibile su cui compaiono le notifiche, in metri.")]
+    public float vrDistance = 1.5f;
+    [Tooltip("Ampiezza orizzontale (in gradi) dell'area in cui possono comparire le notifiche nel visore. Il Quest Pro vede circa 106 gradi: con 70 le notifiche restano dentro il campo visivo, verso i bordi.")]
+    [Range(30f, 100f)] public float vrHorizontalFieldDegrees = 70f;
+
+    // Un Canvas "Screen Space - Overlay" viene disegnato solo sullo schermo del monitor: il
+    // visore non lo mostra. Per questo, quando il visore e' attivo, lo stesso Canvas viene
+    // trasformato in World Space e agganciato alla camera (sempre davanti agli occhi).
+    static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
+    Canvas canvas;
+    bool canvasModeInitialized;
+    bool canvasIsWorldSpace;
+
     Image[] icons;
     Text[] marks;
     float[] phaseOffsets;
@@ -36,18 +50,25 @@ public class NotificationDistractor : MonoBehaviour
         BuildPool();
     }
 
+    // Nel visore il Canvas e' figlio della camera, non piu' di questo oggetto: va distrutto a mano.
+    void OnDestroy()
+    {
+        if (canvas != null) Destroy(canvas.gameObject);
+    }
+
     void BuildPool()
     {
         GameObject canvasGO = new GameObject("NotificationDistractorCanvas", typeof(RectTransform));
         canvasGO.transform.SetParent(transform, false);
 
-        Canvas canvas = canvasGO.AddComponent<Canvas>();
+        canvas = canvasGO.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 50;
 
         CanvasScaler scaler = canvasGO.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.referenceResolution = ReferenceResolution;
+        scaler.dynamicPixelsPerUnit = 2f; // testo "!" piu' nitido quando il Canvas e' in World Space
 
         icons = new Image[maxNotifications];
         marks = new Text[maxNotifications];
@@ -107,8 +128,52 @@ public class NotificationDistractor : MonoBehaviour
          return pos;
     }
 
+    // Sceglie dove disegnare le notifiche: sul monitor (desktop) o davanti agli occhi (visore).
+    // Controllato ad ogni frame perche' con Quest Link il visore puo' attivarsi un istante
+    // dopo l'avvio della scena.
+    void UpdateCanvasMode()
+    {
+        if (canvas == null) return;
+
+        bool vr = UnityEngine.XR.XRSettings.isDeviceActive;
+        if (canvasModeInitialized && vr == canvasIsWorldSpace) return;
+
+        RectTransform canvasRect = (RectTransform)canvas.transform;
+
+        if (vr)
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return; // camera non ancora pronta: si riprova al prossimo frame
+
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.worldCamera = cam;
+            canvasRect.SetParent(cam.transform, false);
+
+            // Stesso layout in "pixel" del desktop (1920x1080), scalato in modo che la
+            // larghezza copra vrHorizontalFieldDegrees alla distanza vrDistance. Le icone
+            // usano ancore normalizzate (0..1), quindi finiscono nelle stesse posizioni
+            // relative, bordi compresi.
+            float width = 2f * vrDistance * Mathf.Tan(vrHorizontalFieldDegrees * 0.5f * Mathf.Deg2Rad);
+            canvasRect.sizeDelta = ReferenceResolution;
+            canvasRect.localScale = Vector3.one * (width / ReferenceResolution.x);
+            canvasRect.localPosition = new Vector3(0f, 0f, vrDistance);
+            canvasRect.localRotation = Quaternion.identity;
+        }
+        else
+        {
+            canvasRect.SetParent(transform, false);
+            canvasRect.localScale = Vector3.one;
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        }
+
+        canvasIsWorldSpace = vr;
+        canvasModeInitialized = true;
+    }
+
     void Update()
     {
+        UpdateCanvasMode();
+
         if (icons == null || ParameterDispatcher.Instance == null) return;
 
         int activeCount = Mathf.Clamp(ParameterDispatcher.Instance.CurrentNotificationCount, 0, icons.Length);
