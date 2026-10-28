@@ -56,9 +56,11 @@ public class ScoreManager : MonoBehaviour
             new Vector2(20f, -80f), new Vector2(420f, 50f), TextAnchor.UpperLeft, 24,
             "");
 
+        // Legenda dei comandi in basso a sinistra: ancora e pivot nell'angolo (0,0) dello
+        // schermo, spostata di 20 px dai bordi, testo allineato in basso a sinistra.
         controlsLegendText = CreateLabel(canvasGO.transform, "ControlsLegendText",
-            new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-20f, -20f), new Vector2(440f, 90f), TextAnchor.UpperRight, 22,
+            new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+            new Vector2(20f, 20f), new Vector2(440f, 90f), TextAnchor.LowerLeft, 22,
             controlsLegend);
     }
 
