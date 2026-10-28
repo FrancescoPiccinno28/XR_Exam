@@ -92,7 +92,7 @@ public class AdaptivePolicyManager : MonoBehaviour
         if (profile == CurrentProfile) return;
 
         ChangeProfile(profile);
-        lastAutoSwitchTime = lastAutoSwitchTime.time;
+        lastAutoSwitchTime = Time.time;
         Debug.Log($"[AdaptivePolicyManager] Cambio profilo (scelto dall'operatore) -> {CurrentProfile}");
         if (activeProvider != null)
         {
@@ -162,7 +162,7 @@ public class AdaptivePolicyManager : MonoBehaviour
     public void SetAutoAdapt(bool enabled)
     {
        autoAdaptProfile = enabled;
-        if (enables)
+        if (enabled)
         {
             lastAutoSwitchTime = Time.time;
         }
@@ -171,7 +171,7 @@ public class AdaptivePolicyManager : MonoBehaviour
     void EvaluateAutoProfile(float attentionLevel)
     {
         if(!autoAdaptProfile) return;
-        if(lastAutoSwitchTime.time -lastAutoSwitchTime < minDwellSeconds) return;
+        if(Time.time -lastAutoSwitchTime < minDwellSeconds) return;
 
         AttentionProfile candidate = CurrentProfile;
         switch (CurrentProfile)
