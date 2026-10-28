@@ -151,6 +151,9 @@ public class PlayerStateController : MonoBehaviour
 
         if(AdaptivePolicyManager.Instance != null)
         {
+
+            AdaptivePolicyManager.Instance.SetAutoAdapt(mode == AttentionMode.Adaptive);
+
             IUserStateProvider provider;
             switch (mode)
             {
@@ -280,10 +283,12 @@ public class PlayerStateController : MonoBehaviour
         }
 
     void UpdateChallengeStatusText()
-    {
-        if(challengeStatusText == null || AdaptivePolicyManager.Instance == null) return;
-        challengeStatusText.text = $"Sfida: {AdaptivePolicyManager.Instance.CurrentProfile}\n(clic per cambiare)";
-
+  {
+        if (challengeStatusText == null || AdaptivePolicyManager.Instance == null) return;
+        string suffix = (currentMode == AttentionMode.Adaptive)
+            ? "(auto-adattamento attivo, clic per un cambio manuale temporaneo)"
+            : "(clic per cambiare)";
+        challengeStatusText.text = $"Sfida: {AdaptivePolicyManager.Instance.CurrentProfile}\n{suffix}";
     }
 
     void BuildUI()

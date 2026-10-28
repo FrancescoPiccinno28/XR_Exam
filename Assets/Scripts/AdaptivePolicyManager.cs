@@ -35,6 +35,16 @@ public class AdaptivePolicyManager : MonoBehaviour
     public int ProfileTransitionCount { get; private set; }
     public float LastProfileTransitionTime { get; private set; }
 
+    [Header("Auto-adattamento del progilo (solo in modalità Adattiva)")]
+    public bool autoAdaptProfile;
+    [Range(0f, 1f)] public float supportRiseThreshold= 0.35f;
+    [Range(0f, 1f)] public float supportFallThreshold= 0.25f;
+    [Range(0f, 1f)] public float challengeRiseThreshold= 0.65f;
+    [Range(0f, 1f)] public float challengeFallThreshold= 0.55f;
+    public float minDwellSeconds = 3f;
+
+    float lastAutoSwitchTime = -Mathf.Infinity;
+
     IUserStateProvider activeProvider;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -80,7 +90,9 @@ public class AdaptivePolicyManager : MonoBehaviour
     public void SetProfile(AttentionProfile profile)
     {
         if (profile == CurrentProfile) return;
+
         ChangeProfile(profile);
+        lastAutoSwitchTime = lastAutoSwitchTime.time;
         Debug.Log($"[AdaptivePolicyManager] Cambio profilo (scelto dall'operatore) -> {CurrentProfile}");
         if (activeProvider != null)
         {
@@ -97,6 +109,8 @@ public class AdaptivePolicyManager : MonoBehaviour
     void HandleStateUpdated(UserState state)
     {
         float attentionLevel = ComputeAttentionLevel(state);
+
+        EvaluateAutoProfile(attentionLevel);
 
         float distractionMultiplier = GetDistractionMultiplier(CurrentProfile);
         float distractionIntensity = Mathf.Clamp01(attentionLevel * distractionMultiplier);
@@ -142,6 +156,44 @@ public class AdaptivePolicyManager : MonoBehaviour
             case AttentionProfile.Support: return supportDistractionMultiplier;
             case AttentionProfile.Challenge: return challengeDistractionMultiplier;
             default: return standardDistractionMultiplier;
+        }
+    }
+
+    public void SetAutoAdapt(bool enabled)
+    {
+       autoAdaptProfile = enabled;
+        if (enables)
+        {
+            lastAutoSwitchTime = Time.time;
+        }
+    }
+
+    void EvaluateAutoProfile(float attentionLevel)
+    {
+        if(!autoAdaptProfile) return;
+        if(lastAutoSwitchTime.time -lastAutoSwitchTime < minDwellSeconds) return;
+
+        AttentionProfile candidate = CurrentProfile;
+        switch (CurrentProfile)
+        {
+            case AttentionProfile.Support:
+                if (attentionLevel >= supportRiseThreshold) candidate = AttentionProfile.Standard;
+                break;
+            case AttentionProfile.Standard:
+                if (attentionLevel >= challengeRiseThreshold) candidate = AttentionProfile.Challenge;
+                else if (attentionLevel <= supportFallThreshold) candidate = AttentionProfile.Support;
+                break;
+            case AttentionProfile.Challenge:
+                if (attentionLevel <= challengeFallThreshold) candidate = AttentionProfile.Standard;
+                break;
+        }
+
+        if(candidate != CurrentProfile)
+        {
+            ChangeProfile(candidate);
+            lastAutoSwitchTime = Time.time;
+            Debug.Log($"[AdaptivePolicyManager] Cambio profilo (auto-adattamento, attentionLevel={attentionLevel:F2}) -> {CurrentProfile}");
+
         }
     }
 }
