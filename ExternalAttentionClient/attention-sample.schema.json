@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "archeryexam/attention-sample/v1",
+  "title": "Campione di attenzione (ArcheryExam, schemaVersion 1)",
+  "description": "Valori gia' mediati sulla finestra di campionamento, inviati con POST http://127.0.0.1:8765/attention",
+  "type": "object",
+  "required": ["schemaVersion", "focus", "cognitiveLoad", "confidence"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1, "description": "Versione del contratto." },
+    "focus": { "type": "number", "minimum": 0, "maximum": 1, "description": "Livello di concentrazione medio nella finestra." },
+    "cognitiveLoad": { "type": "number", "minimum": 0, "maximum": 1, "description": "Carico cognitivo medio nella finestra." },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1, "description": "Affidabilita' della misura (1 = massima)." },
+    "sequence": { "type": "integer", "minimum": 0, "description": "Contatore crescente dei campioni inviati." },
+    "timestampMs": { "type": "integer", "description": "Istante del campione, millisecondi Unix (UTC)." },
+    "sourceId": { "type": "string", "description": "Identificativo di chi invia." },
+    "windowSeconds": { "type": "number", "exclusiveMinimum": 0, "description": "Durata della finestra su cui e' calcolata la media." }
+  },
+  "additionalProperties": true
+}

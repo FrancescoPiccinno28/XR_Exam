@@ -497,24 +497,16 @@ public class PlayerStateController : MonoBehaviour
 
     void PushManualState()
     {
-
         if (currentMode == AttentionMode.Adaptive)
         {
+            // In Adattiva gli slider "forzano" i valori: li applica il ricevitore dei dati esterni
+            // (e li comunica al client nella prossima risposta).
             if (AttentionDataReader.Instance != null)
             {
-                AttentionDataReader.Instance.ForceOverride(focusLevel,cognitiveLoad,confidence);
+                AttentionDataReader.Instance.ForceOverride(focusLevel, cognitiveLoad, confidence);
             }
-        }else if (ManualUserStateProvider.Instance != null)
-        {
-            ManualUserStateProvider.Instance.SetState(focusLevel,cognitiveLoad,confidence);
         }
-        
-        
-        
-        
-        
-        
-        if (ManualUserStateProvider.Instance != null)
+        else if (ManualUserStateProvider.Instance != null)
         {
             ManualUserStateProvider.Instance.SetState(focusLevel, cognitiveLoad, confidence);
         }
