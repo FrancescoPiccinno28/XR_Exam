@@ -136,6 +136,15 @@ public class BackdropColorDistractor : MonoBehaviour
         else material.color = color;
     }
 
+    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente il
+    // pannello torna subito al suo colore originale.
+    void OnDisable()
+    {
+        if (material == null) return;
+        currentColor = baseColor;
+        ApplyColor(baseColor);
+    }
+
     void OnDestroy()
     {
         if (material != null)

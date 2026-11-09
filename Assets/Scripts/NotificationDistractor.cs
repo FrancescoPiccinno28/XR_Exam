@@ -51,6 +51,18 @@ public class NotificationDistractor : MonoBehaviour
     }
 
     // Nel visore il Canvas e' figlio della camera, non piu' di questo oggetto: va distrutto a mano.
+    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente le
+    // notifiche spariscono (il Canvas puo' stare sotto la camera, quindi va nascosto a mano).
+    void OnEnable()
+    {
+        if (canvas != null) canvas.gameObject.SetActive(true);
+    }
+
+    void OnDisable()
+    {
+        if (canvas != null) canvas.gameObject.SetActive(false);
+    }
+
     void OnDestroy()
     {
         if (canvas != null) Destroy(canvas.gameObject);

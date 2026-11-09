@@ -53,40 +53,44 @@ public class PlayerStateController : MonoBehaviour
     public bool autoCreateUI = true;
 
     [Header("Distrattori (leggono i comandi da ParameterDispatcher)")]
+    [Tooltip("Stato INIZIALE di ogni distrattore. Durante la partita l'operatore li accende e spegne dal pannello 'Distrattori attivi' a sinistra dello schermo.")]
     public bool enablePeripheralLights = true;
-
     public bool enableMovingDistractors = true;
     public bool enableNotificationDistractor = true;
     public bool enableBackdropColorDistractor = true;
+    public bool enableTargetFadeDistractor = true;
 
+    PeripheralLightDistractor peripheralLights;
+    MovingDistractorSpawner movingSpawner;
+    NotificationDistractor notificationDistractor;
+    BackdropColorDistractor backdropColorDistractor;
+    TargetFadeDistractor targetFadeDistractor;
+
+    // I distrattori vengono creati SEMPRE: le spunte enable... decidono solo se partono accesi.
+    // Cosi' l'operatore puo' accenderli e spegnerli dal pannello anche durante la partita (un
+    // componente disattivato spegne il proprio effetto, vedi OnDisable() di ogni distrattore).
     void SetupDistractors()
     {
-        if (enablePeripheralLights)
-        {
-            GameObject lightsGO = new GameObject("Peripheral Light Distractors");
-            lightsGO.transform.SetParent(transform, false);
-            lightsGO.AddComponent<PeripheralLightDistractor>();
-        }
+        peripheralLights = CreateDistractor<PeripheralLightDistractor>("Peripheral Light Distractors", enablePeripheralLights);
+        movingSpawner = CreateDistractor<MovingDistractorSpawner>("Moving Distractor Spawner", enableMovingDistractors);
+        notificationDistractor = CreateDistractor<NotificationDistractor>("Notification Distractor", enableNotificationDistractor);
+        backdropColorDistractor = CreateDistractor<BackdropColorDistractor>("Backdrop Color Distractor", enableBackdropColorDistractor);
+        targetFadeDistractor = CreateDistractor<TargetFadeDistractor>("Target Fade Distractor", enableTargetFadeDistractor);
 
-        if (enableMovingDistractors)
+        if (autoCreateUI)
         {
-            GameObject movingGO = new GameObject("Moving Distractor Spawner");
-            movingGO.transform.SetParent(transform,false);
-            movingGO.AddComponent<MovingDistractorSpawner>();
+            DistractorControlPanel panel = gameObject.AddComponent<DistractorControlPanel>();
+            panel.Init(peripheralLights, movingSpawner, notificationDistractor, backdropColorDistractor, targetFadeDistractor);
         }
-        if (enableNotificationDistractor)
-        {
-            GameObject notificationGO= new GameObject("Notification Distractor");
-            notificationGO.transform.SetParent(transform, false);
-            notificationGO.AddComponent<NotificationDistractor>();
-        }
-        if (enableBackdropColorDistractor)
-        {
-            GameObject backdropGO = new GameObject("Backdrop Color Distractor");
-            backdropGO.transform.SetParent(transform, false);
-            backdropGO.AddComponent<BackdropColorDistractor>();
-        }
-     
+    }
+
+    T CreateDistractor<T>(string objectName, bool startEnabled) where T : Behaviour
+    {
+        GameObject go = new GameObject(objectName);
+        go.transform.SetParent(transform, false);
+        T distractor = go.AddComponent<T>();
+        distractor.enabled = startEnabled;
+        return distractor;
     }
 
 

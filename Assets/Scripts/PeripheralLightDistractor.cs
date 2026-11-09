@@ -63,10 +63,30 @@ public class PeripheralLightDistractor : MonoBehaviour
     Material[] lampMaterials;
     float[] phaseOffsets;
 
+    Volume bloomVolume;
+
     void Start()
     {
         BuildLights();
         SetupBloomVolume();
+    }
+
+    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente si spengono
+    // luci, lampade e alone; riattivandolo, Update() riprende a pilotarli.
+    void OnEnable()
+    {
+        if (bloomVolume != null) bloomVolume.enabled = true;
+    }
+
+    void OnDisable()
+    {
+        if (bloomVolume != null) bloomVolume.enabled = false;
+        if (lights == null) return;
+        for (int i = 0; i < lights.Length; i++)
+        {
+            if (lights[i] != null) lights[i].intensity = 0f;
+            if (lampMaterials[i] != null) lampMaterials[i].color = lampOffColor;
+        }
     }
 
     // Volume globale creato a codice (come quello della sfocatura in ParameterDispatcher), con
@@ -77,6 +97,7 @@ public class PeripheralLightDistractor : MonoBehaviour
         volumeGO.transform.SetParent(transform, false);
 
         Volume volume = volumeGO.AddComponent<Volume>();
+        bloomVolume = volume;
         volume.isGlobal = true;
         volume.priority = 20f;
         volume.weight = 1f;

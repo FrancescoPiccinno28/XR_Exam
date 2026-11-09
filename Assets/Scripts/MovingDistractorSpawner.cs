@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class MovingDistractorSpawner : MonoBehaviour
@@ -42,6 +43,19 @@ public class MovingDistractorSpawner : MonoBehaviour
     public float groundClearance = 0.15f;
 
     float timer;
+    readonly List<GameObject> activeObjects = new List<GameObject>();
+
+    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente smette di
+    // generare oggetti e toglie subito quelli in volo.
+    void OnDisable()
+    {
+        foreach (GameObject obj in activeObjects)
+        {
+            if (obj != null) Destroy(obj);
+        }
+        activeObjects.Clear();
+        timer = 0f;
+    }
 
     void Update()
     {
@@ -124,6 +138,9 @@ public class MovingDistractorSpawner : MonoBehaviour
 
         MovingDistractorObject mover = shape.AddComponent<MovingDistractorObject>();
         mover.Init(from, to, speed);
+
+        activeObjects.RemoveAll(obj => obj == null); // quelli arrivati a destinazione si sono gia' distrutti
+        activeObjects.Add(shape);
     }
 
     // Altezza della superficie piu' alta sotto la traiettoria (inizio, meta', fine), trovata con

@@ -26,6 +26,20 @@ public class ParameterDispatcher : MonoBehaviour
 
     Volume peripheralVolume;
     Vignette vignette;
+
+    // Interruttori dell'operatore (DistractorControlPanel): accendono/spengono l'effetto senza
+    // toccare la policy. Un Volume disattivato non contribuisce piu' all'immagine.
+    public bool BlurEnabled
+    {
+        get { return focusVolume == null || focusVolume.enabled; }
+        set { if (focusVolume != null) focusVolume.enabled = value; }
+    }
+
+    public bool VignetteEnabled
+    {
+        get { return peripheralVolume == null || peripheralVolume.enabled; }
+        set { if (peripheralVolume != null) peripheralVolume.enabled = value; }
+    }
     
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
