@@ -5,6 +5,10 @@ public class ScoreManager : MonoBehaviour
 {
     public static ScoreManager Instance { get; private set; }
 
+    // Avvisa chi e' interessato (es. ScorePopupDistractor) ogni volta che un tiro viene
+    // registrato: punteggio del colpo e se ha preso il bersaglio.
+    public event System.Action<int, bool> OnShotScored;
+
     public Text lastShotText;
     public Text totalScoreText;
     public Text controlsLegendText;
@@ -113,5 +117,7 @@ public class ScoreManager : MonoBehaviour
         }
 
         Debug.Log($"[Archery] Colpo: {score} punti (totale {totalScore})");
+
+        OnShotScored?.Invoke(score, hitTarget);
     }
 }

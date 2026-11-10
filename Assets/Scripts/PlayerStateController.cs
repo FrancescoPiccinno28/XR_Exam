@@ -60,6 +60,7 @@ public class PlayerStateController : MonoBehaviour
     public bool enableBackdropColorDistractor = true;
     public bool enableTargetFadeDistractor = true;
     public bool enableAudioDistractor = true;
+    public bool enableScorePopupDistractor = true;
 
     PeripheralLightDistractor peripheralLights;
     MovingDistractorSpawner movingSpawner;
@@ -67,6 +68,7 @@ public class PlayerStateController : MonoBehaviour
     BackdropColorDistractor backdropColorDistractor;
     TargetFadeDistractor targetFadeDistractor;
     AudioDistractor audioDistractor;
+    ScorePopupDistractor scorePopupDistractor;
 
     // I distrattori vengono creati SEMPRE: le spunte enable... decidono solo se partono accesi.
     // Cosi' l'operatore puo' accenderli e spegnerli dal pannello anche durante la partita (un
@@ -79,12 +81,13 @@ public class PlayerStateController : MonoBehaviour
         backdropColorDistractor = CreateDistractor<BackdropColorDistractor>("Backdrop Color Distractor", enableBackdropColorDistractor);
         targetFadeDistractor = CreateDistractor<TargetFadeDistractor>("Target Fade Distractor", enableTargetFadeDistractor);
         audioDistractor = CreateDistractor<AudioDistractor>("Audio Distractor", enableAudioDistractor);
+        scorePopupDistractor = CreateDistractor<ScorePopupDistractor>("Score Popup Distractor", enableScorePopupDistractor);
 
         if (autoCreateUI)
         {
             DistractorControlPanel panel = gameObject.AddComponent<DistractorControlPanel>();
             panel.Init(peripheralLights, movingSpawner, notificationDistractor, backdropColorDistractor, targetFadeDistractor,
-                       audioDistractor);
+                       audioDistractor, scorePopupDistractor);
         }
     }
 

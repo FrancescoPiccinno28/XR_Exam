@@ -33,6 +33,7 @@ public class DistractorControlPanel : MonoBehaviour
     BackdropColorDistractor backdropColor;
     TargetFadeDistractor targetFade;
     AudioDistractor audioDistractor;
+    ScorePopupDistractor scorePopup;
 
     GameObject canvasGO;
     RectTransform panelRect;
@@ -43,7 +44,8 @@ public class DistractorControlPanel : MonoBehaviour
 
     public void Init(PeripheralLightDistractor peripheralLights, MovingDistractorSpawner movingSpawner,
                      NotificationDistractor notifications, BackdropColorDistractor backdropColor,
-                     TargetFadeDistractor targetFade, AudioDistractor audioDistractor)
+                     TargetFadeDistractor targetFade, AudioDistractor audioDistractor,
+                     ScorePopupDistractor scorePopup)
     {
         this.peripheralLights = peripheralLights;
         this.movingSpawner = movingSpawner;
@@ -51,6 +53,7 @@ public class DistractorControlPanel : MonoBehaviour
         this.backdropColor = backdropColor;
         this.targetFade = targetFade;
         this.audioDistractor = audioDistractor;
+        this.scorePopup = scorePopup;
     }
 
     void Start()
@@ -122,6 +125,7 @@ public class DistractorControlPanel : MonoBehaviour
         AddComponentToggle("Sfondo che cambia colore", backdropColor);
         AddComponentToggle("Bersaglio a tratti trasparente", targetFade);
         AddComponentToggle("Suoni di disturbo", audioDistractor);
+        AddComponentToggle("Punteggio al centro (solo intensita' alta)", scorePopup);
         AddToggle("Vignettatura (aiuto, profilo Support)",
             () => ParameterDispatcher.Instance == null || ParameterDispatcher.Instance.VignetteEnabled,
             v => { if (ParameterDispatcher.Instance != null) ParameterDispatcher.Instance.VignetteEnabled = v; });
