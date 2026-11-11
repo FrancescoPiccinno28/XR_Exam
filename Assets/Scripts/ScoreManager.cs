@@ -34,6 +34,19 @@ public class ScoreManager : MonoBehaviour
         {
             BuildUI();
         }
+
+        EnsureShotLogger(); // Step 15
+    }
+
+    // Step 15: crea il ShotLogger come figlio di ScoreManager se non c'e' gia'.
+    void EnsureShotLogger()
+    {
+        if (GetComponentInChildren<ShotLogger>() == null)
+        {
+            GameObject loggerGO = new GameObject("ShotLogger");
+            loggerGO.transform.SetParent(transform, false);
+            loggerGO.AddComponent<ShotLogger>();
+        }
     }
 
     void BuildUI()
@@ -117,6 +130,12 @@ public class ScoreManager : MonoBehaviour
         }
 
         Debug.Log($"[Archery] Colpo: {score} punti (totale {totalScore})");
+
+        // Step 15: registra il tiro nei log (txt + csv)
+        if (ShotLogger.Instance != null)
+        {
+            ShotLogger.Instance.RegisterShot(score, hitTarget, distanceFromCenter, localX, localY, prepTime);
+        }
 
         OnShotScored?.Invoke(score, hitTarget);
     }

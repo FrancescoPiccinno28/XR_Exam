@@ -198,6 +198,12 @@ public class PlayerStateController : MonoBehaviour
 
         UpdateModeStatusText();
         UpdateChallengeStatusText();
+
+        // Step 15: aggiorna il log testuale (statistiche di utilizzo delle modalita')
+        if (ShotLogger.Instance != null)
+        {
+            ShotLogger.Instance.RefreshLog();
+        }
     }
     
 
@@ -291,6 +297,12 @@ public class PlayerStateController : MonoBehaviour
         else next = AttentionProfile.Support;
 
         AdaptivePolicyManager.Instance.SetProfile(next);
+
+        // Step 15: aggiorna il log testuale dopo il cambio di sfida scelto dall'operatore
+        if (ShotLogger.Instance != null)
+        {
+            ShotLogger.Instance.RefreshLog();
+        }
     }
 
 
