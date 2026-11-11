@@ -45,9 +45,33 @@ public class NotificationDistractor : MonoBehaviour
     float[] phaseOffsets;
     float[] nextRepositionTime;
 
+    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
+    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    System.Random rng = new System.Random();
+
     void Start()
     {
         BuildPool();
+        RestartSequence();
+        InterferenceClock.OnRestart += RestartSequence;
+    }
+
+    // Inizio del test (o avvio): nuovo generatore dal seme; posizioni, sfasamenti e istanti
+    // dei salti di posizione di tutte le icone ricalcolati.
+    void RestartSequence()
+    {
+        rng = InterferenceClock.CreateRandom("Notifications");
+        if (icons == null) return;
+        for (int i = 0; i < icons.Length; i++)
+        {
+            if (icons[i] == null) continue;
+            Vector2 anchor = RandomEdgePosition();
+            RectTransform rect = icons[i].rectTransform;
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            phaseOffsets[i] = rng.Range(0f, Mathf.PI * 2f);
+            nextRepositionTime[i] = InterferenceClock.Time + rng.Range(minRepositionInterval, maxRepositionInterval);
+        }
     }
 
     // Nel visore il Canvas e' figlio della camera, non piu' di questo oggetto: va distrutto a mano.
@@ -65,6 +89,7 @@ public class NotificationDistractor : MonoBehaviour
 
     void OnDestroy()
     {
+        InterferenceClock.OnRestart -= RestartSequence;
         if (canvas != null) Destroy(canvas.gameObject);
     }
 
@@ -120,8 +145,8 @@ public class NotificationDistractor : MonoBehaviour
             icons[i] = icon;
             marks[i] = mark;
             // Sfasamento diverso per ogni icona, cosi' non lampeggiano tutte in sincrono.
-            phaseOffsets[i] = Random.Range(0f, Mathf.PI * 2f);
-            nextRepositionTime[i] = Time.time + Random.Range(minRepositionInterval, maxRepositionInterval);
+            phaseOffsets[i] = rng.Range(0f, Mathf.PI * 2f);
+            nextRepositionTime[i] = InterferenceClock.Time + rng.Range(minRepositionInterval, maxRepositionInterval);
         }
     }
 
@@ -132,8 +157,8 @@ public class NotificationDistractor : MonoBehaviour
         do
         {
             pos = new Vector2(
-                Random.Range(screenMargin,1f-screenMargin),
-                Random.Range(screenMargin,1f-screenMargin));
+                rng.Range(screenMargin,1f-screenMargin),
+                rng.Range(screenMargin,1f-screenMargin));
             attempts++;
          } while (Vector2.Distance(pos, new Vector2(0.5f, 0.5f)) < centerExclusionRadius && attempts < 20);
          
@@ -197,13 +222,13 @@ public class NotificationDistractor : MonoBehaviour
 
             // Ogni tanto, indipendentemente dalle altre icone, questa salta in una nuova
             // posizione casuale (che sia visibile o meno in questo momento).
-            if (Time.time >= nextRepositionTime[i])
+            if (InterferenceClock.Time >= nextRepositionTime[i])
             {
                 Vector2 anchor = RandomEdgePosition();
                 RectTransform rect = icons[i].rectTransform;
                 rect.anchorMin = anchor;
                 rect.anchorMax = anchor;
-                nextRepositionTime[i] = Time.time + Random.Range(minRepositionInterval, maxRepositionInterval);
+                nextRepositionTime[i] = InterferenceClock.Time + rng.Range(minRepositionInterval, maxRepositionInterval);
             }
 
             bool active = i < activeCount && intensity > 0.001f;
@@ -217,7 +242,7 @@ public class NotificationDistractor : MonoBehaviour
             // Onda "a impulso" (non un semplice seno) cosi' ogni icona compare/scompare di
             // netto, come una notifica, invece di pulsare morbidamente come le luci periferiche.
             // Lo sfasamento per icona evita che lampeggino tutte insieme.
-            float wave = Mathf.PingPong(Time.time * flickerSpeed + phaseOffsets[i], 1f);
+            float wave = Mathf.PingPong(InterferenceClock.Time * flickerSpeed + phaseOffsets[i], 1f);
             float alpha = wave > 0.5f ? intensity : 0f;
             SetAlpha(i, alpha);
         }

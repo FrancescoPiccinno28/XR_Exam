@@ -84,7 +84,7 @@ public class GameModeSelector : MonoBehaviour
             () => StartGame(PlayerStateController.AttentionMode.Adaptive));
 
         CreateButton(panelRect, "TestSequenceButton", new Vector2(0f, -260f),
-            "Sequenza di Test (riproducibile)\n(focus/carico/confidence da un file CSV pre-registrato)",
+            "Test (interferenza riproducibile)\n(attenzione dal server, distrattori da una sequenza fissa)",
             () => StartGame(PlayerStateController.AttentionMode.Test));
 
     }

@@ -52,9 +52,22 @@ public class ScorePopupDistractor : MonoBehaviour
     float elapsed = -1f; // < 0 = nessun popup in corso
     Color popupColor;
 
+    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
+    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    System.Random rng = new System.Random();
+
     void Start()
     {
         BuildCanvas();
+        RestartSequence();
+        InterferenceClock.OnRestart += RestartSequence;
+    }
+
+    // Inizio del test (o avvio): nuovo generatore dal seme (i colori dei popup si ripetono
+    // uguali, tiro dopo tiro).
+    void RestartSequence()
+    {
+        rng = InterferenceClock.CreateRandom("ScorePopup");
     }
 
     void OnEnable()
@@ -77,6 +90,7 @@ public class ScorePopupDistractor : MonoBehaviour
 
     void OnDestroy()
     {
+        InterferenceClock.OnRestart -= RestartSequence;
         if (canvas != null) Destroy(canvas.gameObject);
     }
 
@@ -94,7 +108,7 @@ public class ScorePopupDistractor : MonoBehaviour
         if (intensity < minIntensityToShow) return;
 
         // Colore casuale ma sempre vivace e leggibile (saturazione e luminosita' alte).
-        popupColor = Color.HSVToRGB(Random.value, Random.Range(0.75f, 1f), 1f);
+        popupColor = Color.HSVToRGB(rng.Value(), rng.Range(0.75f, 1f), 1f);
         popupText.text = "+" + score;
         elapsed = 0f;
         canvas.gameObject.SetActive(true);

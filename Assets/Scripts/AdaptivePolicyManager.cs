@@ -116,6 +116,10 @@ public class AdaptivePolicyManager : MonoBehaviour
         {
             HandleStateUpdated(activeProvider.CurrentState);
         }
+        else
+        {
+            PublishOutput();
+        }
     }
 
     float ComputeAttentionLevel(UserState state)
@@ -124,28 +128,66 @@ public class AdaptivePolicyManager : MonoBehaviour
         return rawLevel * Mathf.Clamp01(state.confidence);
     }
 
+    // Ultimo attentionLevel MISURATO (dal provider attivo). In modalita' Test viene solo
+    // registrato: i parametri dell'output seguono invece la sequenza scritta (InterferenceScript).
+    float lastAttentionLevel;
+    float nextScriptedPublishTime;
+
     void HandleStateUpdated(UserState state)
     {
-        float attentionLevel = ComputeAttentionLevel(state);
+        lastAttentionLevel = ComputeAttentionLevel(state);
 
-        EvaluateAutoProfile(attentionLevel);
+        EvaluateAutoProfile(lastAttentionLevel);
+
+        PublishOutput();
+    }
+
+    // Modalita' Test: la sequenza di interferenza cambia nel tempo anche se il server non manda
+    // nulla, quindi l'output va ricalcolato con regolarita' (20 volte al secondo).
+    void Update()
+    {
+        InterferenceScript script = InterferenceScript.Instance;
+        if (script == null || !script.IsRunning) return;
+
+        if (script.HasScriptedProfile && script.CurrentScriptedProfile != CurrentProfile)
+        {
+            ChangeProfile(script.CurrentScriptedProfile);
+            Debug.Log($"[AdaptivePolicyManager] Cambio profilo (sequenza di test, t={script.Elapsed:F1}s) -> {CurrentProfile}");
+        }
+
+        if (Time.time >= nextScriptedPublishTime)
+        {
+            nextScriptedPublishTime = Time.time + 0.05f;
+            PublishOutput();
+        }
+    }
+
+    void PublishOutput()
+    {
+        float attentionLevel = lastAttentionLevel;
+
+        // Livello che GUIDA i parametri dell'output: quello misurato, oppure in Test quello
+        // scritto nella sequenza riproducibile.
+        InterferenceScript script = InterferenceScript.Instance;
+        bool scripted = script != null && script.IsRunning;
+        float driveLevel = scripted ? script.CurrentLevel : attentionLevel;
 
         float distractionMultiplier = GetDistractionMultiplier(CurrentProfile);
-        float distractionIntensity = Mathf.Clamp01(attentionLevel * distractionMultiplier);
+        float distractionIntensity = Mathf.Clamp01(driveLevel * distractionMultiplier);
 
         float peripheralAttenuation = 0f;
         float notificationDistraction = 0f;
         int notificationCount = 0;
         if(CurrentProfile == AttentionProfile.Support)
         {
-            peripheralAttenuation = supportPeripheralAttenuation *(1f-attentionLevel);
+            peripheralAttenuation = supportPeripheralAttenuation *(1f-driveLevel);
         }
         else
         {
             float notificationMultiplier = (CurrentProfile == AttentionProfile.Challenge)
             ? challengeNotificationMultiplier
             : standardNotificationMultiplier;
-            notificationDistraction = Mathf.Clamp01(attentionLevel*notificationMultiplier);
+            notificationDistraction = Mathf.Clamp01(driveLevel*notificationMultiplier);
 
             int maxForProfile = (CurrentProfile == AttentionProfile.Challenge) ? maxNotificationsChallenge:maxNotificationsStandard;
             notificationCount = Mathf.RoundToInt(maxForProfile * distractionIntensity);
@@ -160,7 +202,7 @@ public class AdaptivePolicyManager : MonoBehaviour
         switch (CurrentProfile)
         {
             case AttentionProfile.Support:
-                targetSaliency = Mathf.Lerp(supportMinTargetSaliency, 1f, 1f - attentionLevel);
+                targetSaliency = Mathf.Lerp(supportMinTargetSaliency, 1f, 1f - driveLevel);
                 reticleScale = supportReticleScale;
                 trajectoryGuide = supportTrajectoryGuide ? 1f : 0f;
                 break;
@@ -173,7 +215,7 @@ public class AdaptivePolicyManager : MonoBehaviour
         {
             profile = CurrentProfile,
             attentionLevel = attentionLevel,
-            blurWeight = attentionLevel,
+            blurWeight = driveLevel,
             distractionIntensity = distractionIntensity,
             peripheralAttenuation = peripheralAttenuation,
             notificationDistraction = notificationDistraction,

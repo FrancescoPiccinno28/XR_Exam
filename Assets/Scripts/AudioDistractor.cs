@@ -49,11 +49,29 @@ public class AudioDistractor : MonoBehaviour
     float timer;
     float followUpTimer = -1f;
 
+    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
+    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    System.Random rng = new System.Random();
+
     void Start()
     {
         BuildClips();
         BuildSources();
-        timer = UnityEngine.Random.Range(minInterval, maxInterval);
+        RestartSequence();
+        InterferenceClock.OnRestart += RestartSequence;
+    }
+
+    // Inizio del test (o avvio): nuovo generatore dal seme, suoni in corso fermati, timer da capo.
+    void RestartSequence()
+    {
+        rng = InterferenceClock.CreateRandom("Audio");
+        timer = rng.Range(minInterval, maxInterval);
+        followUpTimer = -1f;
+        if (sources == null) return;
+        foreach (AudioSource source in sources)
+        {
+            if (source != null) source.Stop();
+        }
     }
 
     void Update()
@@ -76,12 +94,12 @@ public class AudioDistractor : MonoBehaviour
         if (intensity >= minIntensityToPlay)
         {
             PlayRandomSound(intensity, challenge);
-            if (challenge && UnityEngine.Random.value < doubleSoundChance)
+            if (challenge && rng.Value() < doubleSoundChance)
             {
-                followUpTimer = UnityEngine.Random.Range(0.3f, 0.8f);
+                followUpTimer = rng.Range(0.3f, 0.8f);
             }
         }
-        timer = Mathf.Lerp(maxInterval, minInterval, intensity) * UnityEngine.Random.Range(0.6f, 1.4f);
+        timer = Mathf.Lerp(maxInterval, minInterval, intensity) * rng.Range(0.6f, 1.4f);
     }
 
     void PlayRandomSound(float intensity, bool challenge)
@@ -93,20 +111,20 @@ public class AudioDistractor : MonoBehaviour
         // Direzione casuale ai lati o alle spalle (mai davanti), riferita allo sguardo orizzontale.
         Vector3 forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
         if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
-        float angle = UnityEngine.Random.Range(angleFromForward.x, angleFromForward.y) * (UnityEngine.Random.value < 0.5f ? -1f : 1f);
+        float angle = rng.Range(angleFromForward.x, angleFromForward.y) * (rng.Value() < 0.5f ? -1f : 1f);
         Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * forward.normalized;
-        Vector3 position = head.position + direction * UnityEngine.Random.Range(distance.x, distance.y)
-                           + Vector3.up * UnityEngine.Random.Range(-0.4f, 0.6f);
+        Vector3 position = head.position + direction * rng.Range(distance.x, distance.y)
+                           + Vector3.up * rng.Range(-0.4f, 0.6f);
 
-        AudioClip clip = (challenge && UnityEngine.Random.value < 0.3f)
+        AudioClip clip = (challenge && rng.Value() < 0.3f)
             ? alarmClip
-            : everydayClips[UnityEngine.Random.Range(0, everydayClips.Count)];
+            : everydayClips[rng.Range(0, everydayClips.Count)];
 
         AudioSource source = sources[nextSource];
         nextSource = (nextSource + 1) % sources.Length;
         source.transform.position = position;
         source.volume = Mathf.Lerp(minVolume, maxVolume, intensity);
-        source.pitch = UnityEngine.Random.Range(0.95f, 1.05f); // piccola variazione: non sempre identico
+        source.pitch = rng.Range(0.95f, 1.05f); // piccola variazione: non sempre identico
         source.clip = clip;
         source.Play();
     }
@@ -125,6 +143,7 @@ public class AudioDistractor : MonoBehaviour
 
     void OnDestroy()
     {
+        InterferenceClock.OnRestart -= RestartSequence;
         foreach (AudioClip clip in everydayClips) if (clip != null) Destroy(clip);
         if (alarmClip != null) Destroy(alarmClip);
     }

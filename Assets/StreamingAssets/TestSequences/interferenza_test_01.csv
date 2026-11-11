@@ -1,0 +1,13 @@
+# Sequenza di interferenza riproducibile per la modalita' Test (3 minuti, in loop).
+# seed=20261111
+# Time_s = secondi dall'inizio del test
+# Level  = livello di interferenza 0..1 (interpolato tra le righe); prende il posto di attentionLevel nel calcolo dei distrattori
+# Profile = Support / Standard / Challenge (vuoto = invariato)
+Time_s,Level,Profile
+0,0.30,Standard
+30,0.70,
+60,0.50,Challenge
+90,0.90,
+120,0.60,Support
+150,0.20,
+180,0.30,Standard

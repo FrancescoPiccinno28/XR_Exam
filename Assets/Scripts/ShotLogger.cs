@@ -28,7 +28,7 @@ public class ShotLogger : MonoBehaviour
     readonly List<ShotRecord> shotHistory = new List<ShotRecord>();
     readonly List<ShotRecord> hitHistory = new List<ShotRecord>();
 
-    const string ShotCsvHeader = "ShotNumber,TimestampLocal,Condition,Profile,Focus,CognitiveLoad,Confidence,AttentionLevel,BlurWeight,DistractionIntensity,PeripheralAttenuation,NotificationDistraction,NotificationCount,ProfileTransitionsSoFar,PrepTimeSeconds,HitTarget,Score,Outcome,DistanceFromCenter,LocalX,LocalY";
+    const string ShotCsvHeader = "ShotNumber,TimestampLocal,Condition,Profile,Focus,CognitiveLoad,Confidence,AttentionLevel,BlurWeight,DistractionIntensity,PeripheralAttenuation,NotificationDistraction,NotificationCount,ProfileTransitionsSoFar,PrepTimeSeconds,HitTarget,Score,Outcome,DistanceFromCenter,LocalX,LocalY,InterferenceSeed,InterferenceTimeSeconds,InterferenceLevel";
     const string TransitionsCsvHeader = "TransitionNumber,TimestampLocal,Condition,FromProfile,ToProfile";
 
     string csvShotLogPath;
@@ -198,7 +198,12 @@ public class ShotLogger : MonoBehaviour
                 sb.AppendLine("--- Utilizzo modalita' ---");
                 sb.AppendLine($"Modalita' Manuale: {modeStats.manualActivations} attivazioni, {modeStats.manualSeconds:F1} s totali");
                 sb.AppendLine($"Modalita' Adattiva: {modeStats.adaptiveActivations} attivazioni, {modeStats.adaptiveSeconds:F1} s totali");
-                sb.AppendLine($"Modalita' Test (sequenza riproducibile): {modeStats.testActivations} attivazioni, {modeStats.testSeconds:F1} s totali");
+                sb.AppendLine($"Modalita' Test (interferenza riproducibile): {modeStats.testActivations} attivazioni, {modeStats.testSeconds:F1} s totali");
+                InterferenceScript script = InterferenceScript.Instance;
+                if (script != null && script.IsRunning)
+                {
+                    sb.AppendLine($"Test in corso: sequenza '{script.FileName}', seme {script.Seed}, t = {script.Elapsed:F1} s");
+                }
                 sb.AppendLine();
             }
 
@@ -307,6 +312,11 @@ public class ShotLogger : MonoBehaviour
 
         int transitionsSoFar = AdaptivePolicyManager.Instance != null ? AdaptivePolicyManager.Instance.ProfileTransitionCount : 0;
 
+        // Modalita' Test: seme e istante della sequenza di interferenza riproducibile (vuoti
+        // nelle altre modalita'). Due sessioni con lo stesso seme hanno gli stessi distrattori.
+        InterferenceScript script = InterferenceScript.Instance;
+        bool scripted = script != null && script.IsRunning;
+
         string[] fields =
         {
             record.shotNumber.ToString(CultureInfo.InvariantCulture),
@@ -330,6 +340,9 @@ public class ShotLogger : MonoBehaviour
             record.hitTarget ? F(record.distanceFromCenter) : "N/D",
             F(record.localX),
             F(record.localY),
+            scripted ? script.Seed.ToString(CultureInfo.InvariantCulture) : "",
+            scripted ? F(script.Elapsed) : "",
+            scripted ? F(script.CurrentLevel) : "",
         };
 
         AppendCsvLine(csvShotLogPath, string.Join(",", fields));

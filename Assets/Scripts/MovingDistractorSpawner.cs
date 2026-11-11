@@ -43,12 +43,39 @@ public class MovingDistractorSpawner : MonoBehaviour
     public float groundClearance = 0.15f;
 
     float timer;
+
+    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
+    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    System.Random rng = new System.Random();
     readonly List<GameObject> activeObjects = new List<GameObject>();
 
     // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente smette di
     // generare oggetti e toglie subito quelli in volo.
     void OnDisable()
     {
+        foreach (GameObject obj in activeObjects)
+        {
+            if (obj != null) Destroy(obj);
+        }
+        activeObjects.Clear();
+        timer = 0f;
+    }
+
+    void Start()
+    {
+        RestartSequence();
+        InterferenceClock.OnRestart += RestartSequence;
+    }
+
+    void OnDestroy()
+    {
+        InterferenceClock.OnRestart -= RestartSequence;
+    }
+
+    // Inizio del test (o avvio): nuovo generatore dal seme, via gli oggetti in volo, timer a zero.
+    void RestartSequence()
+    {
+        rng = InterferenceClock.CreateRandom("MovingObjects");
         foreach (GameObject obj in activeObjects)
         {
             if (obj != null) Destroy(obj);
@@ -98,23 +125,23 @@ public class MovingDistractorSpawner : MonoBehaviour
         // metri dietro di essa: gli oggetti passano da un lato all'altro alle spalle del
         // bersaglio (e quando ci passano esattamente dietro ne vengono coperti).
         Vector3 center = target.position + away * distanceBehindTarget;
-        bool leftToRight = Random.value > 0.5f;
+        bool leftToRight = rng.Value() > 0.5f;
         Vector3 from = center + right * (leftToRight ? -crossingHalfWidth : crossingHalfWidth);
         Vector3 to = center + right * (leftToRight ? crossingHalfWidth : -crossingHalfWidth);
 
         // Dimensione casuale tra piccolo e grande.
-        float size = Random.Range(minObjectSize, maxObjectSize);
+        float size = rng.Range(minObjectSize, maxObjectSize);
 
         // Altezza: attorno al centro del bersaglio, ma mai con il fondo dell'oggetto dentro il
         // terreno (o una pedana) sotto la traiettoria.
-        float height = target.position.y + Random.Range(-verticalRange, verticalRange);
+        float height = target.position.y + rng.Range(-verticalRange, verticalRange);
         float minHeight = HighestSurfaceUnder(from, to, head.root, target.position.y + verticalRange + 1f)
                           + size * 0.5f + groundClearance;
         height = Mathf.Max(height, minHeight);
         from.y = height;
         to.y = height;
 
-        GameObject shape = Random.value > 0.5f
+        GameObject shape = rng.Value() > 0.5f
             ? GameObject.CreatePrimitive(PrimitiveType.Cube)
             : GameObject.CreatePrimitive(PrimitiveType.Sphere);
         shape.name = "MovingDistractor";
@@ -128,13 +155,13 @@ public class MovingDistractorSpawner : MonoBehaviour
         if (rend != null)
         {
             Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat.color = colors[Random.Range(0, colors.Length)];
+            mat.color = colors[rng.Range(0, colors.Length)];
             rend.material = mat;
         }
         // Velocita': la media la decide la policy (piu' attenzione = piu' veloci), poi ogni
         // oggetto la varia a caso, cosi' non attraversano tutti allo stesso ritmo.
         float baseSpeed = Mathf.Lerp(minSpeed, maxSpeed, attention);
-        float speed = Mathf.Max(0.3f, baseSpeed * Random.Range(1f - speedVariation, 1f + speedVariation));
+        float speed = Mathf.Max(0.3f, baseSpeed * rng.Range(1f - speedVariation, 1f + speedVariation));
 
         MovingDistractorObject mover = shape.AddComponent<MovingDistractorObject>();
         mover.Init(from, to, speed);

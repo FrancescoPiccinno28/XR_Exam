@@ -63,12 +63,34 @@ public class PeripheralLightDistractor : MonoBehaviour
     Material[] lampMaterials;
     float[] phaseOffsets;
 
+    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
+    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    System.Random rng = new System.Random();
+
     Volume bloomVolume;
 
     void Start()
     {
         BuildLights();
         SetupBloomVolume();
+        RestartSequence();
+        InterferenceClock.OnRestart += RestartSequence;
+    }
+
+    void OnDestroy()
+    {
+        InterferenceClock.OnRestart -= RestartSequence;
+    }
+
+    // Inizio del test (o avvio): nuovo generatore dal seme e sfasamenti delle luci ricalcolati.
+    void RestartSequence()
+    {
+        rng = InterferenceClock.CreateRandom("PeripheralLights");
+        if (phaseOffsets == null) return;
+        for (int i = 0; i < phaseOffsets.Length; i++)
+        {
+            phaseOffsets[i] = rng.Range(0f, Mathf.PI * 2f);
+        }
     }
 
     // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente si spengono
@@ -167,7 +189,7 @@ public class PeripheralLightDistractor : MonoBehaviour
 
             lights[i] = lightComp;
             // Sfasamento diverso per ogni luce, cosi' non pulsano tutte in sincrono.
-            phaseOffsets[i] = Random.Range(0f, Mathf.PI * 2f);
+            phaseOffsets[i] = rng.Range(0f, Mathf.PI * 2f);
         }
     }
 
@@ -200,7 +222,7 @@ public class PeripheralLightDistractor : MonoBehaviour
 
             // Onda tra 0 e 1 (0.5 + 0.5*sin): prima era 0.4 + 0.5*sin, che scendeva sotto zero
             // e chiedeva alla luce un'intensita' negativa.
-            float wave = 0.5f + 0.5f * Mathf.Sin(Time.time * flickerSpeed * Mathf.PI * 2f + phaseOffsets[i]);
+            float wave = 0.5f + 0.5f * Mathf.Sin(InterferenceClock.Time * flickerSpeed * Mathf.PI * 2f + phaseOffsets[i]);
             lights[i].intensity = wave * targetMaxIntensity;
 
             // La lampada visibile segue la stessa intensita': spenta = grigia, piena = colore della

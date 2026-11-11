@@ -78,6 +78,9 @@ public class PlayerStateController : MonoBehaviour
     // componente disattivato spegne il proprio effetto, vedi OnDisable() di ogni distrattore).
     void SetupDistractors()
     {
+        // Sequenza di interferenza riproducibile (usata solo in modalita' Test).
+        if (GetComponent<InterferenceScript>() == null) gameObject.AddComponent<InterferenceScript>();
+
         peripheralLights = CreateDistractor<PeripheralLightDistractor>("Peripheral Light Distractors", enablePeripheralLights);
         movingSpawner = CreateDistractor<MovingDistractorSpawner>("Moving Distractor Spawner", enableMovingDistractors);
         notificationDistractor = CreateDistractor<NotificationDistractor>("Notification Distractor", enableNotificationDistractor);
@@ -171,6 +174,14 @@ public class PlayerStateController : MonoBehaviour
         if(confidenceSlider != null) confidenceSlider.interactable = slidersInteractable;
 
 
+        // Modalita' Test: i distrattori seguono la sequenza riproducibile (InterferenceScript).
+        // Va avviata/fermata PRIMA di SetActiveProvider, che ricalcola subito l'output.
+        if (InterferenceScript.Instance != null)
+        {
+            if (mode == AttentionMode.Test) InterferenceScript.Instance.StartScript();
+            else InterferenceScript.Instance.StopScript();
+        }
+
         if(AdaptivePolicyManager.Instance != null)
         {
 
@@ -180,7 +191,8 @@ public class PlayerStateController : MonoBehaviour
             switch (mode)
             {
                 case AttentionMode.Manual: provider = ManualUserStateProvider.Instance ; break;
-                case AttentionMode.Test: provider = TestSequenceUserStateProvider.Instance; break;
+                // Test: lo stato arriva dal server come in Adattiva (viene misurato e registrato);
+                // a essere riproducibili sono i distrattori, non lo stato dell'utente.
                 default: provider = AttentionDataReader.Instance; break;
             }
             AdaptivePolicyManager.Instance.SetActiveProvider(provider);
@@ -190,14 +202,11 @@ public class PlayerStateController : MonoBehaviour
         if(mode == AttentionMode.Manual)
         {
             PushManualState();
-        }else if(mode == AttentionMode.Adaptive && AttentionDataReader.Instance != null)
+        }else if((mode == AttentionMode.Adaptive || mode == AttentionMode.Test) && AttentionDataReader.Instance != null)
         {
+            // Adattiva e Test: gli slider mostrano i valori che arrivano dal server.
             AttentionDataReader.Instance.OnStateUpdated += OnAdaptiveStateUpdated;
-            mirroredProvider = AttentionMode.Adaptive;
-        }else if(mode == AttentionMode.Test && TestSequenceUserStateProvider.Instance != null)
-        {
-            TestSequenceUserStateProvider.Instance.OnStateUpdated += OnAdaptiveStateUpdated;
-            mirroredProvider = AttentionMode.Test;
+            mirroredProvider = mode;
         }
 
         UpdateModeStatusText();
@@ -214,13 +223,9 @@ public class PlayerStateController : MonoBehaviour
     
     void UnsubscribeDisplayMirror()
     {
-        if (mirroredProvider == AttentionMode.Adaptive && AttentionDataReader.Instance != null)
+        if ((mirroredProvider == AttentionMode.Adaptive || mirroredProvider == AttentionMode.Test) && AttentionDataReader.Instance != null)
         {
         AttentionDataReader.Instance.OnStateUpdated -= OnAdaptiveStateUpdated;
-        }
-        else if (mirroredProvider == AttentionMode.Test && TestSequenceUserStateProvider.Instance != null)
-        {
-        TestSequenceUserStateProvider.Instance.OnStateUpdated -= OnAdaptiveStateUpdated;
         }
         mirroredProvider = null;
     }
@@ -269,7 +274,7 @@ public class PlayerStateController : MonoBehaviour
         {
             case AttentionMode.Manual: modeName = "Manuale"; break;
             case AttentionMode.Adaptive: modeName = "Adattiva"; break;
-            default: modeName = "Test (sequenza)"; break;
+            default: modeName = "Test (interferenza fissa)"; break;
             
         }
         modeStatusText.text = $"Modalita': {modeName}\n(clic per cambiare)";
@@ -321,7 +326,9 @@ public class PlayerStateController : MonoBehaviour
         if (challengeStatusText == null || AdaptivePolicyManager.Instance == null) return;
         string suffix = (currentMode == AttentionMode.Adaptive)
             ? "(auto-adattamento attivo, clic per un cambio manuale temporaneo)"
-            : "(clic per cambiare)";
+            : (currentMode == AttentionMode.Test && InterferenceScript.Instance != null && InterferenceScript.Instance.IsRunning)
+                ? "(Test: profilo e distrattori seguono la sequenza riproducibile)"
+                : "(clic per cambiare)";
         challengeStatusText.text = $"Sfida: {AdaptivePolicyManager.Instance.CurrentProfile}\n{suffix}";
     }
 

@@ -54,6 +54,10 @@ public class BackdropColorDistractor : MonoBehaviour
     int challengeIndex;
     float nextSwitchTime;
 
+    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
+    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    System.Random rng = new System.Random();
+
     void Start()
     {
         if (backdropRenderer == null)
@@ -72,9 +76,20 @@ public class BackdropColorDistractor : MonoBehaviour
         // StageBackdropMat nel progetto non viene mai modificato.
         material = backdropRenderer.material;
         baseColor = material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor") : material.color;
+        RestartSequence();
+        InterferenceClock.OnRestart += RestartSequence;
+    }
+
+    // Inizio del test (o avvio): nuovo generatore dal seme, colore di partenza e primo cambio
+    // ricalcolati.
+    void RestartSequence()
+    {
+        rng = InterferenceClock.CreateRandom("BackdropColor");
+        if (material == null) return;
         currentColor = baseColor;
-        gradientPosition = Random.Range(0f, palette.Length);
-        challengeIndex = Random.Range(0, palette.Length);
+        gradientPosition = rng.Range(0f, palette.Length);
+        challengeIndex = rng.Range(0, palette.Length);
+        nextSwitchTime = 0f;
     }
 
     void Update()
@@ -103,11 +118,11 @@ public class BackdropColorDistractor : MonoBehaviour
                 // Cambi netti: quando scade il timer si salta di colpo a un altro colore, e il
                 // prossimo cambio avverra' dopo un intervallo casuale (piu' breve se l'intensita'
                 // e' alta).
-                if (Time.time >= nextSwitchTime)
+                if (InterferenceClock.Time >= nextSwitchTime)
                 {
                     challengeIndex = PickDifferentIndex(challengeIndex);
                     float meanInterval = Mathf.Lerp(maxSwitchInterval, minSwitchInterval, intensity);
-                    nextSwitchTime = Time.time + meanInterval * Random.Range(1f - intervalRandomness, 1f + intervalRandomness);
+                    nextSwitchTime = InterferenceClock.Time + meanInterval * rng.Range(1f - intervalRandomness, 1f + intervalRandomness);
                 }
                 currentColor = Color.Lerp(baseColor, palette[challengeIndex], intensity);
                 break;
@@ -126,7 +141,7 @@ public class BackdropColorDistractor : MonoBehaviour
     int PickDifferentIndex(int current)
     {
         if (palette.Length < 2) return 0;
-        int next = Random.Range(0, palette.Length - 1);
+        int next = rng.Range(0, palette.Length - 1);
         return next >= current ? next + 1 : next; // mai lo stesso colore di prima
     }
 
@@ -147,6 +162,7 @@ public class BackdropColorDistractor : MonoBehaviour
 
     void OnDestroy()
     {
+        InterferenceClock.OnRestart -= RestartSequence;
         if (material != null)
         {
             ApplyColor(baseColor);

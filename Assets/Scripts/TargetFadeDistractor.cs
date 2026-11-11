@@ -48,6 +48,10 @@ public class TargetFadeDistractor : MonoBehaviour
     Color[][] baseColors;
     bool usingFadeMaterials;
 
+    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
+    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    System.Random rng = new System.Random();
+
     float phaseDuration;
     float phaseTime;
     float fadeAmount; // 0 = solido, 1 = trasparenza piena
@@ -85,6 +89,17 @@ public class TargetFadeDistractor : MonoBehaviour
             }
         }
 
+        RestartSequence();
+        InterferenceClock.OnRestart += RestartSequence;
+    }
+
+    // Inizio del test (o avvio): nuovo generatore dal seme, bersaglio solido, ciclo da capo.
+    void RestartSequence()
+    {
+        rng = InterferenceClock.CreateRandom("TargetFade");
+        if (renderers == null) return;
+        fadeAmount = 0f;
+        ApplyAlpha(1f);
         EnterPhase(Phase.Solid);
     }
 
@@ -135,9 +150,9 @@ public class TargetFadeDistractor : MonoBehaviour
         }
     }
 
-    static float RandomIn(Vector2 range)
+    float RandomIn(Vector2 range)
     {
-        return Random.Range(Mathf.Min(range.x, range.y), Mathf.Max(range.x, range.y));
+        return rng.Range(Mathf.Min(range.x, range.y), Mathf.Max(range.x, range.y));
     }
 
     void ApplyAlpha(float alpha)
@@ -200,6 +215,7 @@ public class TargetFadeDistractor : MonoBehaviour
 
     void OnDestroy()
     {
+        InterferenceClock.OnRestart -= RestartSequence;
         if (renderers == null) return;
         ApplyAlpha(1f); // rimette i materiali originali
         foreach (Material[] set in fadeMaterials)
