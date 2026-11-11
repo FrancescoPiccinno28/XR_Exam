@@ -97,8 +97,13 @@ public class AdaptivePolicyManager : MonoBehaviour
         }
     }
 
-    void ChangeProfile(AttentionProfile profile)
+    // Motivo dell'ultimo cambio di profilo ("operatore", "auto-adattamento", "sequenza di test"):
+    // letto da chi ascolta OnProfileChanged (log degli eventi e delle transizioni).
+    public string LastProfileChangeReason { get; private set; } = "";
+
+    void ChangeProfile(AttentionProfile profile, string reason)
     {
+        LastProfileChangeReason = reason;
         CurrentProfile = profile;
         ProfileTransitionCount++;
         LastProfileTransitionTime = Time.time;
@@ -109,7 +114,7 @@ public class AdaptivePolicyManager : MonoBehaviour
     {
         if (profile == CurrentProfile) return;
 
-        ChangeProfile(profile);
+        ChangeProfile(profile, "operatore");
         lastAutoSwitchTime = Time.time;
         Debug.Log($"[AdaptivePolicyManager] Cambio profilo (scelto dall'operatore) -> {CurrentProfile}");
         if (activeProvider != null)
@@ -151,7 +156,7 @@ public class AdaptivePolicyManager : MonoBehaviour
 
         if (script.HasScriptedProfile && script.CurrentScriptedProfile != CurrentProfile)
         {
-            ChangeProfile(script.CurrentScriptedProfile);
+            ChangeProfile(script.CurrentScriptedProfile, "sequenza di test");
             Debug.Log($"[AdaptivePolicyManager] Cambio profilo (sequenza di test, t={script.Elapsed:F1}s) -> {CurrentProfile}");
         }
 
@@ -270,7 +275,7 @@ public class AdaptivePolicyManager : MonoBehaviour
 
         if(candidate != CurrentProfile)
         {
-            ChangeProfile(candidate);
+            ChangeProfile(candidate, "auto-adattamento");
             lastAutoSwitchTime = Time.time;
             Debug.Log($"[AdaptivePolicyManager] Cambio profilo (auto-adattamento, attentionLevel={attentionLevel:F2}) -> {CurrentProfile}");
 

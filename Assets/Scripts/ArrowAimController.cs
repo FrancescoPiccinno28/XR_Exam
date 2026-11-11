@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -110,6 +111,12 @@ public class ArrowAimController : MonoBehaviour
     [Header("Solo desktop")]
     public bool autoCreateReticle = true;
 
+    [Header("Stabilita' della mira (per il log dei tiri)")]
+    [Tooltip("Finestra, in secondi prima del rilascio, su cui si misura quanto oscilla il punto mirato sul bersaglio.")]
+    public float aimStabilityWindowSeconds = 1f;
+    [Tooltip("Campioni minimi nella finestra per considerare valida la misura.")]
+    public int aimStabilityMinSamples = 5;
+
     // ---------------- Stato (sola lettura per gli altri script) ----------------
     public bool HasAimPoint { get; private set; }
     public Vector3 AimPoint { get; private set; }
@@ -134,7 +141,15 @@ public class ArrowAimController : MonoBehaviour
         public Vector3 launchPosition;
         public bool hadHead;
         public Vector3 launchRelativeToHead; // x = destra, y = su, z = avanti, in metri, rispetto agli occhi
+        public float aimStabilityCm;         // dispersione RMS del punto mirato prima del rilascio (cm); -1 = non misurabile
     }
+
+    struct AimSample
+    {
+        public float time;
+        public Vector3 point;
+    }
+    readonly List<AimSample> aimSamples = new List<AimSample>();
     public ShotRecord LastShot { get; private set; }
 
     BoxCollider targetBox;
@@ -199,7 +214,38 @@ public class ArrowAimController : MonoBehaviour
 
         ApplySpawnOffset();
         UpdateAim(previewSpeed);
+        SampleAimPoint();
         UpdateDesktopReticle();
+    }
+
+    // ---------------- Stabilita' della mira ----------------
+
+    // Memorizza il punto mirato (sul piano del bersaglio) degli ultimi secondi.
+    void SampleAimPoint()
+    {
+        float now = Time.time;
+        if (HasAimPoint) aimSamples.Add(new AimSample { time = now, point = AimPoint });
+
+        float oldest = now - Mathf.Max(0.1f, aimStabilityWindowSeconds);
+        int remove = 0;
+        while (remove < aimSamples.Count && aimSamples[remove].time < oldest) remove++;
+        if (remove > 0) aimSamples.RemoveRange(0, remove);
+    }
+
+    // Dispersione del punto mirato nella finestra prima del rilascio: radice della media dei
+    // quadrati delle distanze dal punto medio, in centimetri. Piu' e' bassa, piu' la mira era
+    // ferma. -1 se nella finestra ci sono troppo pochi campioni (es. laser fuori dal bersaglio).
+    public float ComputeAimStabilityCm()
+    {
+        if (aimSamples.Count < Mathf.Max(2, aimStabilityMinSamples)) return -1f;
+
+        Vector3 mean = Vector3.zero;
+        foreach (AimSample s in aimSamples) mean += s.point;
+        mean /= aimSamples.Count;
+
+        float sumSq = 0f;
+        foreach (AimSample s in aimSamples) sumSq += (s.point - mean).sqrMagnitude;
+        return Mathf.Sqrt(sumSq / aimSamples.Count) * 100f;
     }
 
     // Chiamato da BowShooter nell'istante esatto dello sparo, PRIMA di creare la freccia:
@@ -222,7 +268,8 @@ public class ArrowAimController : MonoBehaviour
             hadHead = Camera.main != null && arrowSpawnPoint != null,
             launchRelativeToHead = Camera.main != null && arrowSpawnPoint != null
                 ? Camera.main.transform.InverseTransformPoint(arrowSpawnPoint.position)
-                : Vector3.zero
+                : Vector3.zero,
+            aimStabilityCm = ComputeAimStabilityCm()
         };
     }
 

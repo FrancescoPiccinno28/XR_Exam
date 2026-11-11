@@ -53,6 +53,14 @@ public class BowShooter : MonoBehaviour
     {
 
         if(!GameModeSelector.GameStarted) return;
+
+        // Sessione finita o tiri esauriti (SessionConfig.shotsPerSession): non si tira piu'.
+        if (SessionManager.Instance != null && !SessionManager.Instance.CanShoot)
+        {
+            isCharging = false;
+            currentCharge01 = 0f;
+            return;
+        }
         
         cooldownTimer -= Time.deltaTime;
 
@@ -95,6 +103,11 @@ public class BowShooter : MonoBehaviour
         if (ArrowAimController.Instance != null)
         {
             ArrowAimController.Instance.PrepareShot(speed);
+        }
+
+        if (SessionManager.Instance != null)
+        {
+            SessionManager.Instance.RegisterShotFired();
         }
 
         GameObject arrow = Instantiate(arrowPrefab, spawnPoint.position, spawnPoint.rotation);

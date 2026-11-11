@@ -144,6 +144,7 @@ public class PlayerStateController : MonoBehaviour
     }
     public void SetMode(AttentionMode mode)
     {
+        AttentionMode previousMode = currentMode;
         float now = Time.time;
         if (modeTrackingActive)
         {
@@ -211,6 +212,17 @@ public class PlayerStateController : MonoBehaviour
 
         UpdateModeStatusText();
         UpdateChallengeStatusText();
+
+        // Log degli eventi: cambio di condizione durante la sessione.
+        if (mode != previousMode)
+        {
+            string details = $"from={SessionManager.ConditionName(previousMode)}; to={SessionManager.ConditionName(mode)}";
+            if (mode == AttentionMode.Test && InterferenceScript.Instance != null && InterferenceScript.Instance.IsRunning)
+            {
+                details += $"; interferenceFile={InterferenceScript.Instance.FileName}; interferenceSeed={InterferenceScript.Instance.Seed}";
+            }
+            SessionManager.Log("ConditionChanged", details);
+        }
 
         // Step 15: aggiorna il log testuale (statistiche di utilizzo delle modalita')
         if (ShotLogger.Instance != null)
@@ -525,9 +537,62 @@ public class PlayerStateController : MonoBehaviour
         return slider;
     }
 
-    void OnFocusChanged(float value) { focusLevel = value; PushManualState(); }
-    void OnCognitiveLoadChanged(float value) { cognitiveLoad = value; PushManualState(); }
-    void OnConfidenceChanged(float value) { confidence = value; PushManualState(); }
+    void OnFocusChanged(float value) { focusLevel = value; PushManualState(); MarkOperatorEdit(); }
+    void OnCognitiveLoadChanged(float value) { cognitiveLoad = value; PushManualState(); MarkOperatorEdit(); }
+    void OnConfidenceChanged(float value) { confidence = value; PushManualState(); MarkOperatorEdit(); }
+
+    // ---------------- Log delle azioni dell'operatore sugli slider ----------------
+    // Trascinare uno slider genera decine di valori al secondo: nel log degli eventi se ne scrive
+    // UNO solo, con i valori finali, quando l'operatore si ferma per operatorEditSettleSeconds.
+    //   Adattiva -> OperatorOverride (forzatura dei valori che arrivano dal server)
+    //   Manuale  -> ManualStateSet   (l'operatore imposta lo stato simulato)
+    [Header("Log degli eventi")]
+    [Tooltip("Secondi di pausa dopo l'ultimo movimento di uno slider prima di registrare l'evento.")]
+    public float operatorEditSettleSeconds = 0.6f;
+
+    bool operatorEditPending;
+    float lastOperatorEditTime;
+
+    void MarkOperatorEdit()
+    {
+        if (currentMode == AttentionMode.Test) return; // in Test gli slider sono solo visualizzazione
+        operatorEditPending = true;
+        lastOperatorEditTime = Time.unscaledTime;
+    }
+
+    void Update()
+    {
+        if (operatorEditPending && Time.unscaledTime - lastOperatorEditTime >= operatorEditSettleSeconds)
+        {
+            operatorEditPending = false;
+            string type = currentMode == AttentionMode.Adaptive ? "OperatorOverride" : "ManualStateSet";
+            SessionManager.Log(type, $"focus={CsvUtil.F(focusLevel)}; cognitiveLoad={CsvUtil.F(cognitiveLoad)}; confidence={CsvUtil.F(confidence)}");
+        }
+    }
+
+    // ---------------- Stato dei distrattori (per i log) ----------------
+
+    // Distrattori abilitati dal pannello dell'operatore, separati da "|"
+    // (es. "Blur|MovingObjects|Audio"). "None" se nessuno.
+    public string GetActiveDistractors()
+    {
+        System.Collections.Generic.List<string> list = new System.Collections.Generic.List<string>();
+        ParameterDispatcher d = ParameterDispatcher.Instance;
+        if (d != null && d.BlurEnabled) list.Add("Blur");
+        if (movingSpawner != null && movingSpawner.enabled) list.Add("MovingObjects");
+        if (peripheralLights != null && peripheralLights.enabled) list.Add("PillarLights");
+        if (notificationDistractor != null && notificationDistractor.enabled) list.Add("Notifications");
+        if (backdropColorDistractor != null && backdropColorDistractor.enabled) list.Add("BackdropColor");
+        if (targetFadeDistractor != null && targetFadeDistractor.enabled) list.Add("TargetFade");
+        if (audioDistractor != null && audioDistractor.enabled) list.Add("Audio");
+        if (scorePopupDistractor != null && scorePopupDistractor.enabled) list.Add("ScorePopup");
+        if (d != null && d.VignetteEnabled) list.Add("Vignette");
+        return list.Count > 0 ? string.Join("|", list) : "None";
+    }
+
+    // Opacita' attuale del bersaglio (1 = solido, minore = semitrasparente per TargetFadeDistractor).
+    public float CurrentTargetOpacity =>
+        targetFadeDistractor != null && targetFadeDistractor.enabled ? targetFadeDistractor.CurrentOpacity : 1f;
 
     void PushManualState()
     {

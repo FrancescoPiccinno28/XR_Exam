@@ -116,17 +116,17 @@ public class DistractorControlPanel : MonoBehaviour
                 new Color(0.75f, 0.75f, 0.8f), 20f);
         cursorY -= 6f;
 
-        AddToggle("Sfocatura del bersaglio",
+        AddToggle("Sfocatura del bersaglio", "Blur",
             () => ParameterDispatcher.Instance == null || ParameterDispatcher.Instance.BlurEnabled,
             v => { if (ParameterDispatcher.Instance != null) ParameterDispatcher.Instance.BlurEnabled = v; });
-        AddComponentToggle("Oggetti in movimento", movingSpawner);
-        AddComponentToggle("Luci sui pali", peripheralLights);
-        AddComponentToggle("Notifiche lampeggianti", notifications);
-        AddComponentToggle("Sfondo che cambia colore", backdropColor);
-        AddComponentToggle("Bersaglio a tratti trasparente", targetFade);
-        AddComponentToggle("Suoni di disturbo", audioDistractor);
-        AddComponentToggle("Punteggio al centro (solo intensita' alta)", scorePopup);
-        AddToggle("Vignettatura (aiuto, profilo Support)",
+        AddComponentToggle("Oggetti in movimento", "MovingObjects", movingSpawner);
+        AddComponentToggle("Luci sui pali", "PillarLights", peripheralLights);
+        AddComponentToggle("Notifiche lampeggianti", "Notifications", notifications);
+        AddComponentToggle("Sfondo che cambia colore", "BackdropColor", backdropColor);
+        AddComponentToggle("Bersaglio a tratti trasparente", "TargetFade", targetFade);
+        AddComponentToggle("Suoni di disturbo", "Audio", audioDistractor);
+        AddComponentToggle("Punteggio al centro (solo intensita' alta)", "ScorePopup", scorePopup);
+        AddToggle("Vignettatura (aiuto, profilo Support)", "Vignette",
             () => ParameterDispatcher.Instance == null || ParameterDispatcher.Instance.VignetteEnabled,
             v => { if (ParameterDispatcher.Instance != null) ParameterDispatcher.Instance.VignetteEnabled = v; });
 
@@ -136,10 +136,11 @@ public class DistractorControlPanel : MonoBehaviour
         panelRect.sizeDelta = new Vector2(PanelWidth, -cursorY + Margin);
     }
 
-    void AddComponentToggle(string label, Behaviour distractor)
+    // code = nome breve usato nei log (Events.csv, colonna ActiveDistractors di Shots.csv).
+    void AddComponentToggle(string label, string code, Behaviour distractor)
     {
         if (distractor == null) return; // distrattore non presente: nessuna riga
-        AddToggle(label, () => distractor.enabled, v => distractor.enabled = v);
+        AddToggle(label, code, () => distractor.enabled, v => distractor.enabled = v);
     }
 
     void SetAll(bool value)
@@ -171,7 +172,7 @@ public class DistractorControlPanel : MonoBehaviour
         text.alignment = TextAnchor.MiddleLeft;
     }
 
-    void AddToggle(string label, Func<bool> get, Action<bool> set)
+    void AddToggle(string label, string code, Func<bool> get, Action<bool> set)
     {
         RectTransform row = NewRow("Toggle " + label, RowHeight);
 
@@ -214,6 +215,7 @@ public class DistractorControlPanel : MonoBehaviour
         {
             set(v);
             Debug.Log($"[Distrattori] {label}: {(v ? "ATTIVO" : "spento")}");
+            SessionManager.Log("DistractorToggled", $"distractor={code}; state={(v ? "on" : "off")}");
         });
 
         setters.Add(v => { if (get() != v) toggle.isOn = v; }); // passa da onValueChanged: applica e registra

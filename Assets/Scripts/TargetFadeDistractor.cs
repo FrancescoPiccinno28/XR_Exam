@@ -42,6 +42,9 @@ public class TargetFadeDistractor : MonoBehaviour
     [SerializeField] Phase phase = Phase.Solid;
     [SerializeField] float currentAlpha = 1f;
 
+    // Opacita' attuale del bersaglio (1 = solido): registrata nel log dei tiri.
+    public float CurrentOpacity => currentAlpha;
+
     Renderer[] renderers;
     Material[][] originalMaterials;
     Material[][] fadeMaterials;

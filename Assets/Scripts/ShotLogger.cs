@@ -5,15 +5,32 @@ using System.IO;
 using System.Text;
 using UnityEngine;
 
-// Step 15 — Logging.
-// Scrive tre file nella cartella Logs/ accanto ad Assets/ (in Editor) o accanto ai dati della build:
-//   ArcheryShotLog.txt      log leggibile, riscritto a ogni tiro / cambio modalita'
-//   ArcheryShotLog.csv      una riga per tiro
-//   ProfileTransitions.csv  una riga per ogni cambio di profilo (Support/Standard/Challenge)
+// =====================================================================================
+// ShotLogger  -  log dei tiri, delle transizioni di profilo e riepilogo (Step 15, esteso)
+// =====================================================================================
+// Scrive, per OGNI SESSIONE (vedi SessionManager), file separati con data e ora nel nome:
+//   Logs/Sessions/<data_ora>_<partecipante>_Shots.csv               una riga per tiro
+//   Logs/Sessions/<data_ora>_<partecipante>_ProfileTransitions.csv  una riga per cambio di profilo
+//   Logs/Sessions/<data_ora>_<partecipante>_Summary.txt             riepilogo leggibile
+// (il log degli eventi, _Events.csv, lo scrive SessionManager).
 // Numeri sempre con il punto decimale (InvariantCulture), CSV con escaping RFC 4180.
+// Significato di ogni colonna: Documentazione/Formato_Log_e_Configurazione.md
+// =====================================================================================
 public class ShotLogger : MonoBehaviour
 {
     public static ShotLogger Instance { get; private set; }
+
+    public const string ShotCsvHeader =
+        "SessionId,ParticipantId,ShotNumber,TimestampLocal,SessionTimeSeconds,Condition,Profile," +
+        "Focus,CognitiveLoad,Confidence,AttentionLevel," +
+        "BlurWeight,DistractionIntensity,PeripheralAttenuation,NotificationDistraction,NotificationCount," +
+        "TargetSaliency,ReticleScale,TrajectoryGuide,ActiveDistractors,TargetOpacity," +
+        "ProfileTransitionsSoFar,PrepTimeSeconds,AimStabilityCm," +
+        "HitTarget,Score,Outcome,DistanceFromCenter,LocalX,LocalY," +
+        "InterferenceSeed,InterferenceTimeSeconds,InterferenceLevel";
+
+    public const string TransitionsCsvHeader =
+        "SessionId,ParticipantId,TransitionNumber,TimestampLocal,SessionTimeSeconds,Condition,FromProfile,ToProfile,Reason";
 
     [Header("Logging")]
     public int logEveryNShots = 5;
@@ -24,19 +41,19 @@ public class ShotLogger : MonoBehaviour
     public float currentAccuracyDistance;
     public float currentPrecisionSpread;
 
-    string logFilePath;
     readonly List<ShotRecord> shotHistory = new List<ShotRecord>();
     readonly List<ShotRecord> hitHistory = new List<ShotRecord>();
 
-    const string ShotCsvHeader = "ShotNumber,TimestampLocal,Condition,Profile,Focus,CognitiveLoad,Confidence,AttentionLevel,BlurWeight,DistractionIntensity,PeripheralAttenuation,NotificationDistraction,NotificationCount,ProfileTransitionsSoFar,PrepTimeSeconds,HitTarget,Score,Outcome,DistanceFromCenter,LocalX,LocalY,InterferenceSeed,InterferenceTimeSeconds,InterferenceLevel";
-    const string TransitionsCsvHeader = "TransitionNumber,TimestampLocal,Condition,FromProfile,ToProfile";
-
-    string csvShotLogPath;
-    string csvTransitionsLogPath;
+    string summaryPath;
+    string shotsCsvPath;
+    string transitionsCsvPath;
+    int transitionNumber;
     AttentionProfile lastKnownProfile;
     bool subscribedToProfile;
+    bool subscribedToSession;
+    bool filesReady;
 
-    public string LogDirectory { get; private set; }
+    public string LogDirectory => SessionManager.Instance != null ? SessionManager.Instance.LogDirectory : "";
 
     void Awake()
     {
@@ -46,35 +63,28 @@ public class ShotLogger : MonoBehaviour
             return;
         }
         Instance = this;
-
-        LogDirectory = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs"));
-        Directory.CreateDirectory(LogDirectory);
-
-        logFilePath = Path.Combine(LogDirectory, "ArcheryShotLog.txt");
-        Debug.Log($"[ShotLogger] Log dettagliato scritto in: {logFilePath}");
-
-        csvShotLogPath = Path.Combine(LogDirectory, "ArcheryShotLog.csv");
-        csvTransitionsLogPath = Path.Combine(LogDirectory, "ProfileTransitions.csv");
-        WriteCsvHeader(csvShotLogPath, ShotCsvHeader);
-        WriteCsvHeader(csvTransitionsLogPath, TransitionsCsvHeader);
-        Debug.Log($"[ShotLogger] Log CSV scritti in: {csvShotLogPath} , {csvTransitionsLogPath}");
-
-        TrySubscribeToProfile();
-        WriteDetailedLogFile();
+        TrySubscribe();
     }
 
     void Start()
     {
-        // Sicurezza: se in Awake AdaptivePolicyManager non esisteva ancora, ci riproviamo qui.
-        TrySubscribeToProfile();
+        TrySubscribe();
     }
 
-    void TrySubscribeToProfile()
+    void TrySubscribe()
     {
-        if (subscribedToProfile || AdaptivePolicyManager.Instance == null) return;
-        lastKnownProfile = AdaptivePolicyManager.Instance.CurrentProfile;
-        AdaptivePolicyManager.Instance.OnProfileChanged += HandleProfileChanged;
-        subscribedToProfile = true;
+        if (!subscribedToProfile && AdaptivePolicyManager.Instance != null)
+        {
+            AdaptivePolicyManager.Instance.OnProfileChanged += HandleProfileChanged;
+            subscribedToProfile = true;
+        }
+        if (!subscribedToSession && SessionManager.Instance != null)
+        {
+            SessionManager.Instance.OnSessionStarted += OpenSessionFiles;
+            SessionManager.Instance.OnSessionEnded += HandleSessionEnded;
+            subscribedToSession = true;
+            if (SessionManager.Instance.IsActive) OpenSessionFiles(); // sessione gia' iniziata
+        }
     }
 
     void OnDestroy()
@@ -83,16 +93,62 @@ public class ShotLogger : MonoBehaviour
         {
             AdaptivePolicyManager.Instance.OnProfileChanged -= HandleProfileChanged;
         }
+        if (subscribedToSession && SessionManager.Instance != null)
+        {
+            SessionManager.Instance.OnSessionStarted -= OpenSessionFiles;
+            SessionManager.Instance.OnSessionEnded -= HandleSessionEnded;
+        }
         if (Instance == this) Instance = null;
     }
 
-    public void RegisterShot(int score, bool hitTarget, float distanceFromCenter, float localX, float localY, float prepTime)
+    // ---------------- Inizio / fine sessione ----------------
+
+    void OpenSessionFiles()
     {
+        SessionManager session = SessionManager.Instance;
+        if (session == null) return;
+
+        string dir = session.LogDirectory;
+        string prefix = session.FilePrefix;
+        shotsCsvPath = Path.Combine(dir, prefix + "_Shots.csv");
+        transitionsCsvPath = Path.Combine(dir, prefix + "_ProfileTransitions.csv");
+        summaryPath = Path.Combine(dir, prefix + "_Summary.txt");
+
+        CsvUtil.WriteHeader(shotsCsvPath, ShotCsvHeader);
+        CsvUtil.WriteHeader(transitionsCsvPath, TransitionsCsvHeader);
+
+        totalShots = 0;
+        transitionNumber = 0;
+        shotHistory.Clear();
+        hitHistory.Clear();
+        UpdateAccuracyAndPrecision();
+        lastKnownProfile = AdaptivePolicyManager.Instance != null ? AdaptivePolicyManager.Instance.CurrentProfile : AttentionProfile.Standard;
+        filesReady = true;
+
+        WriteDetailedLogFile();
+        Debug.Log($"[ShotLogger] Log della sessione in: {dir} (file {prefix}_*)");
+    }
+
+    void HandleSessionEnded(string reason)
+    {
+        WriteDetailedLogFile(reason);
+    }
+
+    // ---------------- Tiri ----------------
+
+    public void RegisterShot(int score, bool hitTarget, float distanceFromCenter, float localX, float localY, float prepTime,
+                             float aimStabilityCm = -1f)
+    {
+        SessionManager session = SessionManager.Instance;
+        if (!filesReady || session == null || !session.IsActive)
+        {
+            Debug.LogWarning("[ShotLogger] Tiro ignorato: nessuna sessione attiva.");
+            return;
+        }
+
         totalShots++;
 
-        float focus = PlayerStateController.Instance != null ? PlayerStateController.Instance.focusLevel : 0f;
-        float cognitiveLoad = PlayerStateController.Instance != null ? PlayerStateController.Instance.cognitiveLoad : 0f;
-
+        PlayerStateController psc = PlayerStateController.Instance;
         ShotRecord record = new ShotRecord
         {
             shotNumber = totalShots,
@@ -103,15 +159,15 @@ public class ShotLogger : MonoBehaviour
             distanceFromCenter = distanceFromCenter,
             localX = localX,
             localY = localY,
-            outcome = BuildOutcomeText(score, hitTarget),
-            focusLevel = focus,
-            cognitiveLoad = cognitiveLoad,
+            outcome = BuildOutcomeText(score, hitTarget, distanceFromCenter),
+            focusLevel = psc != null ? psc.focusLevel : 0f,
+            cognitiveLoad = psc != null ? psc.cognitiveLoad : 0f,
         };
 
         shotHistory.Add(record);
         if (hitTarget) hitHistory.Add(record);
 
-        AppendShotCsvRow(record);
+        AppendShotCsvRow(record, aimStabilityCm);
         UpdateAccuracyAndPrecision();
 
         if (totalShots % Mathf.Max(1, logEveryNShots) == 0)
@@ -122,6 +178,7 @@ public class ShotLogger : MonoBehaviour
         }
 
         WriteDetailedLogFile();
+        session.NotifyShotLogged(); // puo' chiudere la sessione se era l'ultimo tiro
     }
 
     public void RefreshLog()
@@ -129,13 +186,92 @@ public class ShotLogger : MonoBehaviour
         WriteDetailedLogFile();
     }
 
-    string BuildOutcomeText(int score, bool hitTarget)
+    string BuildOutcomeText(int score, bool hitTarget, float distanceFromCenter)
     {
         if (!hitTarget) return "Fuori bersaglio";
         if (score <= 0) return "A bersaglio, fuori dagli anelli";
         if (score >= 10) return "CENTRO PERFETTO! 10 punti";
         return $"{score} punti";
     }
+
+    void AppendShotCsvRow(ShotRecord record, float aimStabilityCm)
+    {
+        SessionManager session = SessionManager.Instance;
+        PlayerStateController psc = PlayerStateController.Instance;
+        ParameterDispatcher d = ParameterDispatcher.Instance;
+        AdaptivePolicyManager policy = AdaptivePolicyManager.Instance;
+        InterferenceScript script = InterferenceScript.Instance;
+        bool scripted = script != null && script.IsRunning;
+
+        string condition = psc != null ? SessionManager.ConditionName(psc.currentMode) : "N/D";
+        int transitionsSoFar = policy != null ? policy.ProfileTransitionCount - session.ProfileTransitionsAtStart : 0;
+
+        CsvUtil.AppendRow(shotsCsvPath,
+            CsvUtil.Escape(session.SessionId),
+            CsvUtil.Escape(session.ParticipantId),
+            CsvUtil.I(record.shotNumber),
+            CsvUtil.Escape(CsvUtil.Now()),
+            CsvUtil.F(session.SessionTime),
+            CsvUtil.Escape(condition),
+            CsvUtil.Escape(d != null ? d.CurrentProfile.ToString() : "N/D"),
+            CsvUtil.F(record.focusLevel),
+            CsvUtil.F(record.cognitiveLoad),
+            CsvUtil.F(psc != null ? psc.confidence : 0f),
+            CsvUtil.F(psc != null ? psc.attentionLevel : 0f),
+            CsvUtil.F(d != null ? d.CurrentBlurWeight : 0f),
+            CsvUtil.F(d != null ? d.CurrentDistractionIntensity : 0f),
+            CsvUtil.F(d != null ? d.CurrentPeripheralAttenuation : 0f),
+            CsvUtil.F(d != null ? d.CurrentNotificationDistraction : 0f),
+            CsvUtil.I(d != null ? d.CurrentNotificationCount : 0),
+            CsvUtil.F(d != null ? d.CurrentTargetSaliency : 0f),
+            CsvUtil.F(d != null ? d.CurrentReticleScale : 1f),
+            CsvUtil.F(d != null ? d.CurrentTrajectoryGuide : 0f),
+            CsvUtil.Escape(psc != null ? psc.GetActiveDistractors() : ""),
+            CsvUtil.F(psc != null ? psc.CurrentTargetOpacity : 1f),
+            CsvUtil.I(transitionsSoFar),
+            CsvUtil.F(record.prepTime),
+            aimStabilityCm >= 0f ? CsvUtil.F(aimStabilityCm) : "N/D",
+            record.hitTarget.ToString(CultureInfo.InvariantCulture),
+            CsvUtil.I(record.score),
+            CsvUtil.Escape(record.outcome),
+            record.hitTarget ? CsvUtil.F(record.distanceFromCenter) : "N/D",
+            record.hitTarget ? CsvUtil.F(record.localX) : "N/D",
+            record.hitTarget ? CsvUtil.F(record.localY) : "N/D",
+            scripted ? CsvUtil.I(script.Seed) : "",
+            scripted ? CsvUtil.F(script.Elapsed) : "",
+            scripted ? CsvUtil.F(script.CurrentLevel) : "");
+    }
+
+    // ---------------- Transizioni di profilo ----------------
+
+    void HandleProfileChanged(AttentionProfile newProfile)
+    {
+        SessionManager session = SessionManager.Instance;
+        if (!filesReady || session == null || !session.IsActive)
+        {
+            lastKnownProfile = newProfile;
+            return;
+        }
+
+        transitionNumber++;
+        string condition = PlayerStateController.Instance != null
+            ? SessionManager.ConditionName(PlayerStateController.Instance.currentMode) : "N/D";
+        string reason = AdaptivePolicyManager.Instance != null ? AdaptivePolicyManager.Instance.LastProfileChangeReason : "";
+
+        CsvUtil.AppendRow(transitionsCsvPath,
+            CsvUtil.Escape(session.SessionId),
+            CsvUtil.Escape(session.ParticipantId),
+            CsvUtil.I(transitionNumber),
+            CsvUtil.Escape(CsvUtil.Now()),
+            CsvUtil.F(session.SessionTime),
+            CsvUtil.Escape(condition),
+            CsvUtil.Escape(lastKnownProfile.ToString()),
+            CsvUtil.Escape(newProfile.ToString()),
+            CsvUtil.Escape(reason));
+        lastKnownProfile = newProfile;
+    }
+
+    // ---------------- Metriche ----------------
 
     void UpdateAccuracyAndPrecision()
     {
@@ -175,27 +311,36 @@ public class ShotLogger : MonoBehaviour
         return sum / shotHistory.Count;
     }
 
-    void WriteDetailedLogFile()
-    {
-        if (string.IsNullOrEmpty(logFilePath)) return;
+    // ---------------- Riepilogo leggibile ----------------
 
-        // Anche nel .txt vogliamo il punto decimale qualunque sia la lingua del sistema:
-        // durante la costruzione del testo usiamo temporaneamente InvariantCulture.
+    void WriteDetailedLogFile(string endReason = null)
+    {
+        if (!filesReady || string.IsNullOrEmpty(summaryPath)) return;
+        SessionManager session = SessionManager.Instance;
+
+        // Anche nel .txt vogliamo il punto decimale qualunque sia la lingua del sistema.
         CultureInfo previousCulture = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("=== Archery Test - Log dettagliato ===");
+            sb.AppendLine("=== Archery Test - Riepilogo della sessione ===");
             sb.AppendLine($"Aggiornato: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            sb.AppendLine($"Tiri totali: {totalShots} (a bersaglio: {hitHistory.Count})");
+            if (session != null)
+            {
+                sb.AppendLine($"Sessione: {session.SessionId}   Partecipante: {session.ParticipantId}");
+                sb.AppendLine($"Tiri previsti: {(session.HasShotLimit ? session.ShotLimit.ToString() : "illimitati")}   " +
+                              $"Durata finora: {session.SessionTime:F1} s");
+                if (endReason != null) sb.AppendLine($"SESSIONE TERMINATA ({endReason})");
+            }
+            sb.AppendLine($"Tiri registrati: {totalShots} (a bersaglio: {hitHistory.Count})");
             sb.AppendLine();
 
             if (PlayerStateController.Instance != null)
             {
                 PlayerStateController.ModeUsageStats modeStats = PlayerStateController.Instance.GetModeUsageStats();
-                sb.AppendLine("--- Utilizzo modalita' ---");
+                sb.AppendLine("--- Utilizzo modalita' (dall'avvio dell'app) ---");
                 sb.AppendLine($"Modalita' Manuale: {modeStats.manualActivations} attivazioni, {modeStats.manualSeconds:F1} s totali");
                 sb.AppendLine($"Modalita' Adattiva: {modeStats.adaptiveActivations} attivazioni, {modeStats.adaptiveSeconds:F1} s totali");
                 sb.AppendLine($"Modalita' Test (interferenza riproducibile): {modeStats.testActivations} attivazioni, {modeStats.testSeconds:F1} s totali");
@@ -204,11 +349,12 @@ public class ShotLogger : MonoBehaviour
                 {
                     sb.AppendLine($"Test in corso: sequenza '{script.FileName}', seme {script.Seed}, t = {script.Elapsed:F1} s");
                 }
+                sb.AppendLine($"Distrattori abilitati ora: {PlayerStateController.Instance.GetActiveDistractors()}");
                 sb.AppendLine();
             }
 
             sb.AppendLine($"--- Ultimi {Mathf.Min(detailedLogHistoryCount, shotHistory.Count)} tiri ---");
-            sb.AppendLine("N.\tTimestamp\tPrep.(s)\tEsito\tDistanza dal centro\tFocus\tCarico cognitivo");
+            sb.AppendLine("N.\tOra\tPrep.(s)\tEsito\tDistanza dal centro\tFocus\tCarico cognitivo");
             int startIndex = Mathf.Max(0, shotHistory.Count - detailedLogHistoryCount);
             for (int i = startIndex; i < shotHistory.Count; i++)
             {
@@ -226,143 +372,15 @@ public class ShotLogger : MonoBehaviour
             sb.AppendLine($"Focus medio: {AverageOf(s => s.focusLevel):F2}");
             sb.AppendLine($"Carico cognitivo medio: {AverageOf(s => s.cognitiveLoad):F2}");
 
-            File.WriteAllText(logFilePath, sb.ToString());
+            File.WriteAllText(summaryPath, sb.ToString());
         }
         catch (Exception e)
         {
-            Debug.LogWarning($"[ShotLogger] Impossibile scrivere il file di log: {e.Message}");
+            Debug.LogWarning($"[ShotLogger] Impossibile scrivere il riepilogo: {e.Message}");
         }
         finally
         {
             CultureInfo.CurrentCulture = previousCulture;
         }
-    }
-
-    static string F(float value)
-    {
-        return value.ToString("F3", CultureInfo.InvariantCulture);
-    }
-
-    static string CsvEscape(string value)
-    {
-        if (string.IsNullOrEmpty(value)) return string.Empty;
-        bool needsQuoting = value.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0;
-        if (!needsQuoting) return value;
-        return "\"" + value.Replace("\"", "\"\"") + "\"";
-    }
-
-    void WriteCsvHeader(string path, string header)
-    {
-        try
-        {
-            File.WriteAllText(path, header + "\n");
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning($"[ShotLogger] Impossibile inizializzare il file CSV {path}: {e.Message}");
-        }
-    }
-
-    void AppendCsvLine(string path, string line)
-    {
-        try
-        {
-            File.AppendAllText(path, line + "\n");
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning($"[ShotLogger] Impossibile scrivere sul file CSV {path}: {e.Message}");
-        }
-    }
-
-    string CurrentCondition()
-    {
-        if (PlayerStateController.Instance == null) return "N/D";
-        switch (PlayerStateController.Instance.currentMode)
-        {
-            case PlayerStateController.AttentionMode.Manual: return "Manuale";
-            case PlayerStateController.AttentionMode.Adaptive: return "Adattiva";
-            default: return "Test";
-        }
-    }
-
-    void AppendShotCsvRow(ShotRecord record)
-    {
-        string condition = CurrentCondition();
-        string profile = "N/D";
-        float blurWeight = 0f, distractionIntensity = 0f, peripheralAttenuation = 0f, notificationDistraction = 0f;
-        int notificationCount = 0;
-
-        if (ParameterDispatcher.Instance != null)
-        {
-            profile = ParameterDispatcher.Instance.CurrentProfile.ToString();
-            blurWeight = ParameterDispatcher.Instance.CurrentBlurWeight;
-            distractionIntensity = ParameterDispatcher.Instance.CurrentDistractionIntensity;
-            peripheralAttenuation = ParameterDispatcher.Instance.CurrentPeripheralAttenuation;
-            notificationDistraction = ParameterDispatcher.Instance.CurrentNotificationDistraction;
-            notificationCount = ParameterDispatcher.Instance.CurrentNotificationCount;
-        }
-
-        float confidence = 0f, attentionLevel = 0f;
-        if (PlayerStateController.Instance != null)
-        {
-            confidence = PlayerStateController.Instance.confidence;
-            attentionLevel = PlayerStateController.Instance.attentionLevel;
-        }
-
-        int transitionsSoFar = AdaptivePolicyManager.Instance != null ? AdaptivePolicyManager.Instance.ProfileTransitionCount : 0;
-
-        // Modalita' Test: seme e istante della sequenza di interferenza riproducibile (vuoti
-        // nelle altre modalita'). Due sessioni con lo stesso seme hanno gli stessi distrattori.
-        InterferenceScript script = InterferenceScript.Instance;
-        bool scripted = script != null && script.IsRunning;
-
-        string[] fields =
-        {
-            record.shotNumber.ToString(CultureInfo.InvariantCulture),
-            CsvEscape(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)),
-            CsvEscape(condition),
-            CsvEscape(profile),
-            F(record.focusLevel),
-            F(record.cognitiveLoad),
-            F(confidence),
-            F(attentionLevel),
-            F(blurWeight),
-            F(distractionIntensity),
-            F(peripheralAttenuation),
-            F(notificationDistraction),
-            notificationCount.ToString(CultureInfo.InvariantCulture),
-            transitionsSoFar.ToString(CultureInfo.InvariantCulture),
-            F(record.prepTime),
-            record.hitTarget.ToString(CultureInfo.InvariantCulture),
-            record.score.ToString(CultureInfo.InvariantCulture),
-            CsvEscape(record.outcome),
-            record.hitTarget ? F(record.distanceFromCenter) : "N/D",
-            F(record.localX),
-            F(record.localY),
-            scripted ? script.Seed.ToString(CultureInfo.InvariantCulture) : "",
-            scripted ? F(script.Elapsed) : "",
-            scripted ? F(script.CurrentLevel) : "",
-        };
-
-        AppendCsvLine(csvShotLogPath, string.Join(",", fields));
-    }
-
-    void HandleProfileChanged(AttentionProfile newProfile)
-    {
-        int transitionNumber = AdaptivePolicyManager.Instance != null ? AdaptivePolicyManager.Instance.ProfileTransitionCount : 0;
-        string condition = CurrentCondition();
-
-        string[] fields =
-        {
-            transitionNumber.ToString(CultureInfo.InvariantCulture),
-            CsvEscape(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)),
-            CsvEscape(condition),
-            CsvEscape(lastKnownProfile.ToString()),
-            CsvEscape(newProfile.ToString()),
-        };
-
-        AppendCsvLine(csvTransitionsLogPath, string.Join(",", fields));
-        lastKnownProfile = newProfile;
     }
 }

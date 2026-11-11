@@ -20,6 +20,7 @@ public class ScoreManager : MonoBehaviour
     public string controlsLegend = "SPAZIO: tieni premuto per caricare il tiro\nrilascia per scoccare la freccia";
 
     private int totalScore;
+    public int TotalScore => totalScore;
 
     void Awake()
     {
@@ -110,7 +111,8 @@ public class ScoreManager : MonoBehaviour
         return text;
     }
 
-    public void RegisterHit(int score, bool hitTarget, float distanceFromCenter, float localX, float localY, float prepTime)
+    public void RegisterHit(int score, bool hitTarget, float distanceFromCenter, float localX, float localY, float prepTime,
+                            float aimStabilityCm = -1f)
     {
         totalScore += score;
 
@@ -134,9 +136,23 @@ public class ScoreManager : MonoBehaviour
         // Step 15: registra il tiro nei log (txt + csv)
         if (ShotLogger.Instance != null)
         {
-            ShotLogger.Instance.RegisterShot(score, hitTarget, distanceFromCenter, localX, localY, prepTime);
+            ShotLogger.Instance.RegisterShot(score, hitTarget, distanceFromCenter, localX, localY, prepTime, aimStabilityCm);
         }
 
         OnShotScored?.Invoke(score, hitTarget);
+        UpdateShotCounterText();
+    }
+
+    // "Punteggio totale: X" e, se la sessione ha un numero di tiri prefissato, "Tiri: n/N".
+    void UpdateShotCounterText()
+    {
+        if (totalScoreText == null) return;
+        string text = $"Punteggio totale: {totalScore}";
+        SessionManager session = SessionManager.Instance;
+        if (session != null && session.HasShotLimit)
+        {
+            text += $"\nTiri: {session.ShotsLogged}/{session.ShotLimit}";
+        }
+        totalScoreText.text = text;
     }
 }

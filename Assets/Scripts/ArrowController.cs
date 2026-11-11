@@ -143,7 +143,15 @@ public class ArrowController : MonoBehaviour
 
         if (flightTime > maxFlightTime)
         {
+            // Freccia che non ha colpito nulla (es. scoccata verso il cielo): il tentativo va
+            // comunque registrato, come tiro fuori bersaglio, perche' il log deve contenere TUTTI
+            // i tentativi della sessione.
             flying = false;
+            if (ScoreManager.Instance != null)
+            {
+                ScoreManager.Instance.RegisterHit(0, false, -1f, 0f, 0f, prepTime,
+                                                  shot.valid ? shot.aimStabilityCm : -1f);
+            }
             Destroy(gameObject);
         }
     }
@@ -215,7 +223,8 @@ public class ArrowController : MonoBehaviour
 
         if (ScoreManager.Instance != null)
         {
-            ScoreManager.Instance.RegisterHit(score, hitTargetFace, distanceFromCenter, localX, localY, prepTime);
+            ScoreManager.Instance.RegisterHit(score, hitTargetFace, distanceFromCenter, localX, localY, prepTime,
+                                              shot.valid ? shot.aimStabilityCm : -1f);
         }
 
         if (AimDebugVisuals.Instance != null)

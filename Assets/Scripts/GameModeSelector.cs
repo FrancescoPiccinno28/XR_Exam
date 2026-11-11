@@ -114,6 +114,12 @@ public class GameModeSelector : MonoBehaviour
 
         GameStarted = true;
 
+        // La sessione (e i suoi file di log) inizia qui, con condizione e profilo gia' impostati.
+        if (SessionManager.Instance != null)
+        {
+            SessionManager.Instance.StartSession();
+        }
+
         if (menuCanvasGO != null)
         {
             Destroy(menuCanvasGO);
