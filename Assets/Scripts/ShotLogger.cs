@@ -133,6 +133,10 @@ public class ShotLogger : MonoBehaviour
     void HandleSessionEnded(string reason)
     {
         WriteDetailedLogFile(reason);
+        // I file di questa sessione sono chiusi: niente piu' scritture (altrimenti, ad esempio,
+        // il cambio di modalita' all'avvio della sessione successiva riscriverebbe questo
+        // riepilogo con i dati della nuova sessione).
+        filesReady = false;
     }
 
     // ---------------- Tiri ----------------
