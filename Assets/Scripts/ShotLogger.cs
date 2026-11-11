@@ -8,10 +8,11 @@ using UnityEngine;
 // =====================================================================================
 // ShotLogger  -  log dei tiri, delle transizioni di profilo e riepilogo (Step 15, esteso)
 // =====================================================================================
-// Scrive, per OGNI SESSIONE (vedi SessionManager), file separati con data e ora nel nome:
-//   Logs/Sessions/<data_ora>_<partecipante>_Shots.csv               una riga per tiro
-//   Logs/Sessions/<data_ora>_<partecipante>_ProfileTransitions.csv  una riga per cambio di profilo
-//   Logs/Sessions/<data_ora>_<partecipante>_Summary.txt             riepilogo leggibile
+// Scrive, per OGNI SESSIONE, nella cartella della sessione scelta da SessionManager
+// (Logs/Sessions/<participantId>/Session<N>/), file con data e ora di inizio nel nome:
+//   <data_ora>_Shots.csv               una riga per tiro
+//   <data_ora>_ProfileTransitions.csv  una riga per cambio di profilo
+//   <data_ora>_Summary.txt             riepilogo leggibile
 // (il log degli eventi, _Events.csv, lo scrive SessionManager).
 // Numeri sempre con il punto decimale (InvariantCulture), CSV con escaping RFC 4180.
 // Significato di ogni colonna: Documentazione/Formato_Log_e_Configurazione.md

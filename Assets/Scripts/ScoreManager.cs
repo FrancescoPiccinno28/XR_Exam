@@ -71,7 +71,7 @@ public class ScoreManager : MonoBehaviour
 
         lastShotText = CreateLabel(canvasGO.transform, "LastShotText",
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(20f, -80f), new Vector2(420f, 50f), TextAnchor.UpperLeft, 24,
+            new Vector2(20f, -120f), new Vector2(420f, 50f), TextAnchor.UpperLeft, 24, // sotto le due righe punteggio/tiri
             "");
 
         // Legenda dei comandi in basso a sinistra: ancora e pivot nell'angolo (0,0) dello
@@ -144,7 +144,7 @@ public class ScoreManager : MonoBehaviour
     }
 
     // "Punteggio totale: X" e, se la sessione ha un numero di tiri prefissato, "Tiri: n/N".
-    void UpdateShotCounterText()
+    public void UpdateShotCounterText()
     {
         if (totalScoreText == null) return;
         string text = $"Punteggio totale: {totalScore}";
@@ -154,5 +154,13 @@ public class ScoreManager : MonoBehaviour
             text += $"\nTiri: {session.ShotsLogged}/{session.ShotLimit}";
         }
         totalScoreText.text = text;
+    }
+
+    // Nuova sessione (SessionManager.PrepareNewSession): punteggio e testi azzerati.
+    public void ResetScore()
+    {
+        totalScore = 0;
+        if (lastShotText != null) lastShotText.text = "";
+        UpdateShotCounterText();
     }
 }

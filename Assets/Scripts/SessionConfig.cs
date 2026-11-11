@@ -15,8 +15,10 @@ using UnityEngine;
 //     "notes": "prima prova"
 //   }
 //
-//   participantId   codice del partecipante (finisce in ogni riga dei log e nel nome dei file)
-//   sessionId       codice della sessione; vuoto = generato da data e ora (es. S20261111-094512)
+//   participantId   codice del partecipante: ogni riga dei log, e la cartella
+//                   Logs/Sessions/<participantId>/ che raccoglie tutte le sue sessioni
+//   sessionId       codice della sessione; vuoto = numerazione automatica (Session1, Session2, ...
+//                   per quel partecipante). Se indicato, la cartella si chiama Session_<sessionId>
 //   shotsPerSession numero di tiri della sessione; 0 o negativo = nessun limite (la sessione si
 //                   chiude quando si chiude l'app)
 //   notes           testo libero, copiato nel file _SessionInfo.json della sessione

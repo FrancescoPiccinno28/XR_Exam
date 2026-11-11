@@ -19,8 +19,8 @@ In una build il file si trova in `<NomeApp>_Data/StreamingAssets/SessionConfig.j
 
 | Campo | Tipo | Significato |
 |---|---|---|
-| `participantId` | testo | Codice del partecipante. Compare in ogni riga dei log e nel nome dei file. Vuoto → `P00`. |
-| `sessionId` | testo | Codice della sessione. **Vuoto** → generato automaticamente da data e ora (es. `S20261111-094512`). Se indicato, viene usato così com'è e aggiunto anche al nome dei file. |
+| `participantId` | testo | Codice del partecipante. Compare in ogni riga dei log ed è il nome della cartella che raccoglie tutte le sue sessioni. Vuoto → `P00`. |
+| `sessionId` | testo | Codice della sessione. **Vuoto** → numerazione automatica per quel partecipante (`Session1`, `Session2`, …), usata anche come ID nei log. Se indicato, la cartella si chiama `Session_<sessionId>`; se esiste già, viene aggiunto `_2`, `_3`, … per non mescolare i log. |
 | `shotsPerSession` | intero | Numero di tiri della sessione. **> 0**: dopo l'ultimo tiro registrato la sessione si chiude, l'arco si blocca e compare il pannello "Sessione completata". **0 o negativo** (es. `-1`): nessun limite, e la sessione si chiude quando si chiude l'app o si ferma il Play. |
 | `notes` | testo | Note libere, copiate nel `SessionInfo.json` e nell'evento `SessionStart`. |
 
@@ -32,15 +32,35 @@ Note sul file:
 
 ## 2. Dove vengono salvati i file
 
-Per **ogni sessione** vengono creati file nuovi, con data e ora di inizio nel nome. Nessun file viene mai sovrascritto.
+Ogni partecipante ha una sua cartella, creata la prima volta e riusata nelle sessioni successive. Al suo interno ogni sessione ha una cartella nuova, che contiene tutti i log di quella sessione. Nessun file viene mai sovrascritto.
 
-| Ambiente | Cartella |
+```
+Logs/Sessions/
+├── P01/
+│   ├── Session1/
+│   │   ├── 2026-11-11_09-45-12_Shots.csv
+│   │   ├── 2026-11-11_09-45-12_Events.csv
+│   │   ├── 2026-11-11_09-45-12_ProfileTransitions.csv
+│   │   ├── 2026-11-11_09-45-12_Summary.txt
+│   │   └── 2026-11-11_09-45-12_SessionInfo.json
+│   └── Session2/
+│       └── ...
+└── P02/
+    └── Session1/
+        └── ...
+```
+
+| Ambiente | Posizione di `Logs/Sessions/` |
 |---|---|
 | Editor Unity | `<cartella del progetto>/Logs/Sessions/` (accanto ad `Assets/`) |
 | Build Windows | `<cartella dell'eseguibile>/Logs/Sessions/` |
 | Build macOS | `<NomeApp>.app/Contents/Logs/Sessions/` |
 
-Nome dei file: `<AAAA-MM-GG_hh-mm-ss>_<participantId>[_<sessionId>]_<Tipo>`
+- **Cartella del partecipante:** `Logs/Sessions/<participantId>/`.
+- **Cartella della sessione:**
+  - `Session<N>` con numerazione automatica (N = numero più alto già presente + 1);
+  - oppure `Session_<sessionId>`, se `sessionId` è indicato in `SessionConfig.json`.
+- **Nome dei file:** `<AAAA-MM-GG_hh-mm-ss>_<Tipo>`, con data e ora di inizio della sessione.
 
 | Tipo | Contenuto |
 |---|---|

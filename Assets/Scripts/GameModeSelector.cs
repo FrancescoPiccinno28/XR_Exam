@@ -6,6 +6,7 @@ using UnityEngine.Events;
 public class GameModeSelector : MonoBehaviour
 {
     public static bool GameStarted{get; private set;}
+    public static GameModeSelector Instance { get; private set; }
 
     GameObject menuCanvasGO;
     AttentionProfile pendingChallengeType= AttentionProfile.Standard;
@@ -25,13 +26,21 @@ public class GameModeSelector : MonoBehaviour
 
     void Awake()
     {
+        Instance = this;
         GameStarted = false;
         BuildMenu();
     }
+
+    // Riapre la schermata iniziale per una nuova sessione (pulsante "NUOVA SESSIONE" a fine
+    // sessione): l'arco resta bloccato finche' non si sceglie di nuovo la modalita'.
+    public static void ShowMenuAgain()
+    {
+        if (Instance == null) return;
+        GameStarted = false;
+        if (Instance.menuCanvasGO == null) Instance.BuildMenu();
+    }
     void BuildMenu()
     {
-        menuCanvasGO = new GameObject("GameModeSelectorCanvas",typeof(RectTransform));
-
         menuCanvasGO = new GameObject("GameModeSelectorCanvas", typeof(RectTransform));
         Canvas canvas = menuCanvasGO.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;

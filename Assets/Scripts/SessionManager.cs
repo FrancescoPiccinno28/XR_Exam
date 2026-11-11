@@ -12,13 +12,16 @@ using UnityEngine.UI;
 //   - quando e' stato registrato l'ultimo tiro, se SessionConfig.shotsPerSession > 0;
 //   - quando si chiude l'app (o si ferma il Play), se il numero di tiri e' illimitato.
 //
-// Ogni sessione ha i SUOI file, con data e ora nel nome (nessun file viene sovrascritto), in
-// Logs/Sessions/ accanto ad Assets (in una build: accanto ai dati dell'app):
-//   <data_ora>_<partecipante>_Events.csv              questo script: eventi della sessione
-//   <data_ora>_<partecipante>_Shots.csv               ShotLogger: una riga per tiro
-//   <data_ora>_<partecipante>_ProfileTransitions.csv  ShotLogger: cambi di profilo
-//   <data_ora>_<partecipante>_Summary.txt             ShotLogger: riepilogo leggibile
-//   <data_ora>_<partecipante>_SessionInfo.json        questo script: configurazione adottata
+// Ogni sessione ha la SUA cartella (nessun file viene sovrascritto), accanto ad Assets (in una
+// build: accanto ai dati dell'app):
+//   Logs/Sessions/<participantId>/Session<N>/          N = 1, 2, 3... per quel partecipante
+//   Logs/Sessions/<participantId>/Session_<sessionId>/ se sessionId e' indicato in SessionConfig
+// e dentro, con data e ora di inizio nel nome:
+//   <data_ora>_Events.csv              questo script: eventi della sessione
+//   <data_ora>_Shots.csv               ShotLogger: una riga per tiro
+//   <data_ora>_ProfileTransitions.csv  ShotLogger: cambi di profilo
+//   <data_ora>_Summary.txt             ShotLogger: riepilogo leggibile
+//   <data_ora>_SessionInfo.json        questo script: configurazione adottata
 //
 // Eventi registrati (colonna EventType): SessionStart, SessionEnd, ConditionChanged,
 // ProfileChanged, DistractorToggled, OperatorOverride, ManualStateSet, AttentionDataStarted,
@@ -125,16 +128,21 @@ public class SessionManager : MonoBehaviour
         startLocalTime = DateTime.Now;
         startUnscaledTime = Time.unscaledTime;
         participantId = Config.participantId;
-        sessionId = string.IsNullOrEmpty(Config.sessionId)
-            ? "S" + startLocalTime.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)
-            : Config.sessionId;
+        // Cartelle: Logs/Sessions/<participantId>/ (creata se non esiste) e, dentro, una nuova
+        // cartella per questa sessione.
+        string sessionsRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "Sessions"));
+        string participantDir = Path.Combine(sessionsRoot, CsvUtil.SafeFileName(participantId));
+        Directory.CreateDirectory(participantDir);
 
-        LogDirectory = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "Sessions"));
+        string sessionFolderName = ChooseSessionFolderName(participantDir, Config.sessionId);
+        LogDirectory = Path.Combine(participantDir, sessionFolderName);
         Directory.CreateDirectory(LogDirectory);
 
-        string stamp = startLocalTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
-        FilePrefix = stamp + "_" + CsvUtil.SafeFileName(participantId)
-                     + (string.IsNullOrEmpty(Config.sessionId) ? "" : "_" + CsvUtil.SafeFileName(Config.sessionId));
+        // ID della sessione nei log: quello indicato in SessionConfig, altrimenti il nome della
+        // cartella (Session1, Session2, ...).
+        sessionId = string.IsNullOrEmpty(Config.sessionId) ? sessionFolderName : Config.sessionId;
+
+        FilePrefix = startLocalTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
         EventsCsvPath = Path.Combine(LogDirectory, FilePrefix + "_Events.csv");
         SessionInfoPath = Path.Combine(LogDirectory, FilePrefix + "_SessionInfo.json");
 
@@ -168,6 +176,38 @@ public class SessionManager : MonoBehaviour
                   $"{(HasShotLimit ? Config.shotsPerSession + " tiri" : "tiri illimitati")}. Log in {LogDirectory}");
 
         OnSessionStarted?.Invoke();
+        if (ScoreManager.Instance != null) ScoreManager.Instance.UpdateShotCounterText(); // mostra "Tiri: 0/N"
+    }
+
+    // Nome della cartella della sessione dentro la cartella del partecipante:
+    //   sessionId vuoto      -> Session<N>, con N = (numero piu' alto gia' presente) + 1
+    //   sessionId indicato   -> Session_<sessionId>; se esiste gia' (sessione ripetuta con lo
+    //                           stesso codice) -> Session_<sessionId>_2, _3, ... per non mescolare i log.
+    static string ChooseSessionFolderName(string participantDir, string configuredSessionId)
+    {
+        if (string.IsNullOrEmpty(configuredSessionId))
+        {
+            int highest = 0;
+            foreach (string dir in Directory.GetDirectories(participantDir, "Session*"))
+            {
+                string name = Path.GetFileName(dir);
+                if (int.TryParse(name.Substring("Session".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int n))
+                {
+                    highest = Mathf.Max(highest, n);
+                }
+            }
+            return "Session" + (highest + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
+        string baseName = "Session_" + CsvUtil.SafeFileName(configuredSessionId);
+        string candidate = baseName;
+        int suffix = 2;
+        while (Directory.Exists(Path.Combine(participantDir, candidate)))
+        {
+            candidate = baseName + "_" + suffix.ToString(CultureInfo.InvariantCulture);
+            suffix++;
+        }
+        return candidate;
     }
 
     public void EndSession(string reason)
@@ -452,62 +492,138 @@ public class SessionManager : MonoBehaviour
         }
     }
 
-    // ---------------- Pannello di fine sessione ----------------
+    // ---------------- Pannello di fine sessione e nuova sessione ----------------
+    //
+    // Sul monitor (operatore): messaggio + pulsante "NUOVA SESSIONE".
+    // Nel visore (partecipante): solo il messaggio, davanti agli occhi.
+    // Il pulsante riporta alla schermata iniziale (scelta di modalita' e sfida): la nuova
+    // sessione parte da li', con file di log nuovi e SessionConfig.json riletto (si puo' quindi
+    // cambiare partecipante o numero di tiri tra una sessione e l'altra, senza riavviare l'app).
+
+    GameObject vrEndCanvasGO;
 
     void ShowEndPanel(int totalScore)
     {
         if (endCanvasGO != null) return;
 
+        string message = $"SESSIONE COMPLETATA\n\n{shotsLogged} tiri  -  punteggio {totalScore}\n\n" +
+                         "<size=28>I dati sono stati salvati. Grazie!</size>";
+
+        // 1) Monitor: Screen Space Overlay con pulsante.
         endCanvasGO = new GameObject("SessionEndCanvas", typeof(RectTransform));
-        DontDestroyOnLoad(endCanvasGO);
         Canvas canvas = endCanvasGO.AddComponent<Canvas>();
-        canvas.sortingOrder = 200;
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 900;
+        CanvasScaler scaler = endCanvasGO.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        endCanvasGO.AddComponent<GraphicRaycaster>();
 
-        bool vr = UnityEngine.XR.XRSettings.isDeviceActive && Camera.main != null;
-        RectTransform rootRect = endCanvasGO.GetComponent<RectTransform>();
-        if (vr)
-        {
-            // Nel visore un Canvas Screen Space non si vede: pannello in World Space davanti agli occhi.
-            canvas.renderMode = RenderMode.WorldSpace;
-            Transform cam = Camera.main.transform;
-            endCanvasGO.transform.SetParent(cam, false);
-            rootRect.sizeDelta = new Vector2(900f, 420f);
-            endCanvasGO.transform.localPosition = new Vector3(0f, 0f, 2f);
-            endCanvasGO.transform.localRotation = Quaternion.identity;
-            endCanvasGO.transform.localScale = Vector3.one * 0.0015f;
-        }
-        else
-        {
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            CanvasScaler scaler = endCanvasGO.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-        }
+        RectTransform panel = CreateEndPanel(endCanvasGO.transform, message, 520f);
+        CreateNewSessionButton(panel);
 
+        // 2) Visore: un Canvas Screen Space non si vede, quindi messaggio in World Space davanti agli occhi.
+        if (UnityEngine.XR.XRSettings.isDeviceActive && Camera.main != null)
+        {
+            vrEndCanvasGO = new GameObject("SessionEndCanvas (visore)", typeof(RectTransform));
+            Canvas vrCanvas = vrEndCanvasGO.AddComponent<Canvas>();
+            vrCanvas.renderMode = RenderMode.WorldSpace;
+            vrCanvas.sortingOrder = 900;
+            vrEndCanvasGO.transform.SetParent(Camera.main.transform, false);
+            vrEndCanvasGO.GetComponent<RectTransform>().sizeDelta = new Vector2(900f, 420f);
+            vrEndCanvasGO.transform.localPosition = new Vector3(0f, 0f, 2f);
+            vrEndCanvasGO.transform.localRotation = Quaternion.identity;
+            vrEndCanvasGO.transform.localScale = Vector3.one * 0.0015f;
+            CreateEndPanel(vrEndCanvasGO.transform, message, 420f);
+        }
+    }
+
+    RectTransform CreateEndPanel(Transform parent, string message, float height)
+    {
         GameObject panel = new GameObject("Panel", typeof(RectTransform));
-        panel.transform.SetParent(endCanvasGO.transform, false);
+        panel.transform.SetParent(parent, false);
         RectTransform panelRect = panel.GetComponent<RectTransform>();
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(900f, 420f);
+        panelRect.sizeDelta = new Vector2(900f, height);
         Image bg = panel.AddComponent<Image>();
         bg.color = new Color(0.05f, 0.07f, 0.12f, 0.92f);
-        bg.raycastTarget = false;
 
         GameObject textGO = new GameObject("Text", typeof(RectTransform));
         textGO.transform.SetParent(panel.transform, false);
         RectTransform textRect = textGO.GetComponent<RectTransform>();
-        textRect.anchorMin = Vector2.zero;
-        textRect.anchorMax = Vector2.one;
-        textRect.offsetMin = new Vector2(30f, 30f);
-        textRect.offsetMax = new Vector2(-30f, -30f);
+        textRect.anchorMin = new Vector2(0f, 1f);
+        textRect.anchorMax = new Vector2(1f, 1f);
+        textRect.pivot = new Vector2(0.5f, 1f);
+        textRect.anchoredPosition = new Vector2(0f, -30f);
+        textRect.sizeDelta = new Vector2(-60f, 360f);
         Text text = textGO.AddComponent<Text>();
         text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         text.fontSize = 44;
         text.alignment = TextAnchor.MiddleCenter;
         text.color = Color.white;
         text.raycastTarget = false;
-        text.text = $"SESSIONE COMPLETATA\n\n{shotsLogged} tiri  -  punteggio {totalScore}\n\n" +
-                    "<size=28>I dati sono stati salvati. Grazie!</size>";
         text.supportRichText = true;
+        text.text = message;
+        return panelRect;
+    }
+
+    void CreateNewSessionButton(RectTransform panel)
+    {
+        GameObject go = new GameObject("NewSessionButton", typeof(RectTransform));
+        go.transform.SetParent(panel, false);
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.anchoredPosition = new Vector2(0f, 30f);
+        rect.sizeDelta = new Vector2(420f, 80f);
+
+        Image bg = go.AddComponent<Image>();
+        bg.color = new Color(0.2f, 0.75f, 0.35f, 0.95f);
+        Button button = go.AddComponent<Button>();
+        button.targetGraphic = bg;
+        button.navigation = new Navigation { mode = Navigation.Mode.None }; // SPAZIO (tiro) non lo "ripreme"
+        button.onClick.AddListener(PrepareNewSession);
+
+        GameObject labelGO = new GameObject("Label", typeof(RectTransform));
+        labelGO.transform.SetParent(go.transform, false);
+        RectTransform labelRect = labelGO.GetComponent<RectTransform>();
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.sizeDelta = Vector2.zero;
+        Text label = labelGO.AddComponent<Text>();
+        label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        label.fontSize = 30;
+        label.fontStyle = FontStyle.Bold;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.color = Color.white;
+        label.text = "NUOVA SESSIONE";
+    }
+
+    // Prepara una nuova sessione senza riavviare l'app: toglie il pannello, azzera punteggio e
+    // segni sul bersaglio e riapre la schermata iniziale. La sessione vera e propria (con i suoi
+    // file di log) inizia quando l'operatore sceglie di nuovo la modalita' (StartSession).
+    public void PrepareNewSession()
+    {
+        if (active) return; // c'e' gia' una sessione in corso
+
+        if (endCanvasGO != null) Destroy(endCanvasGO);
+        if (vrEndCanvasGO != null) Destroy(vrEndCanvasGO);
+        endCanvasGO = null;
+        vrEndCanvasGO = null;
+
+        ended = false;
+        shotsFired = 0;
+        shotsLogged = 0;
+        info = null;
+
+        if (ScoreManager.Instance != null) ScoreManager.Instance.ResetScore();
+        if (AimDebugVisuals.Instance != null) AimDebugVisuals.Instance.ClearImpactMarkers();
+        foreach (ArrowController arrow in FindObjectsByType<ArrowController>(FindObjectsSortMode.None))
+        {
+            Destroy(arrow.gameObject); // frecce ancora conficcate nel bersaglio
+        }
+
+        GameModeSelector.ShowMenuAgain();
+        Debug.Log("[Sessione] Pronta una nuova sessione: scegli la modalita' nella schermata iniziale.");
     }
 }
