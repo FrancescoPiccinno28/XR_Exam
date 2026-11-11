@@ -31,6 +31,16 @@ public class AdaptivePolicyManager : MonoBehaviour
     public int maxNotificationsStandard = 2;
     public int maxNotificationsChallenge = 5;
 
+    [Header("Aiuti per profilo (Support = piu' guida, Challenge = meno assistenza)")]
+    [Tooltip("Evidenza minima del bersaglio in Support (con attenzione alta). Con attenzione bassa sale fino a 1.")]
+    [Range(0f, 1f)] public float supportMinTargetSaliency = 0.5f;
+    [Tooltip("Dimensione del mirino rispetto a quella normale, per profilo.")]
+    public float supportReticleScale = 1.8f;
+    public float standardReticleScale = 1.0f;
+    public float challengeReticleScale = 0.6f;
+    [Tooltip("In Support mostra traiettoria prevista, punto d'impatto e freccia di correzione verso il centro.")]
+    public bool supportTrajectoryGuide = true;
+
     public AttentionProfile CurrentProfile { get; private set; } = AttentionProfile.Standard;
     public int ProfileTransitionCount { get; private set; }
     public float LastProfileTransitionTime { get; private set; }
@@ -63,6 +73,14 @@ public class AdaptivePolicyManager : MonoBehaviour
             return;
         }
         Instance = this;
+
+        // Output iniziale (prima che arrivi il primo stato): mirino a dimensione normale,
+        // nessun aiuto attivo.
+        CurrentOutput = new AdaptiveOutput
+        {
+            profile = CurrentProfile,
+            reticleScale = standardReticleScale,
+        };
     }
 
     public void SetActiveProvider(IUserStateProvider provider)
@@ -134,6 +152,23 @@ public class AdaptivePolicyManager : MonoBehaviour
 
         }
 
+        // Aiuti all'utente: dipendono dal profilo (e, in Support, anche da quanto e' bassa
+        // l'attenzione: meno attenzione = bersaglio piu' evidente).
+        float targetSaliency = 0f;
+        float reticleScale = standardReticleScale;
+        float trajectoryGuide = 0f;
+        switch (CurrentProfile)
+        {
+            case AttentionProfile.Support:
+                targetSaliency = Mathf.Lerp(supportMinTargetSaliency, 1f, 1f - attentionLevel);
+                reticleScale = supportReticleScale;
+                trajectoryGuide = supportTrajectoryGuide ? 1f : 0f;
+                break;
+            case AttentionProfile.Challenge:
+                reticleScale = challengeReticleScale;
+                break;
+        }
+
         AdaptiveOutput output = new AdaptiveOutput
         {
             profile = CurrentProfile,
@@ -143,6 +178,9 @@ public class AdaptivePolicyManager : MonoBehaviour
             peripheralAttenuation = peripheralAttenuation,
             notificationDistraction = notificationDistraction,
             notificationCount = notificationCount,
+            targetSaliency = targetSaliency,
+            reticleScale = reticleScale,
+            trajectoryGuide = trajectoryGuide,
         };
 
         CurrentOutput = output;

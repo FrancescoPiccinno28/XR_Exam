@@ -19,6 +19,11 @@ public class ParameterDispatcher : MonoBehaviour
     public float CurrentNotificationDistraction{get; private set;}
     public int CurrentNotificationCount{get; private set;}
 
+    // Aiuti all'utente (letti da SupportAssistController)
+    public float CurrentTargetSaliency { get; private set; }
+    public float CurrentReticleScale { get; private set; } = 1f;
+    public float CurrentTrajectoryGuide { get; private set; }
+
     public AttentionProfile CurrentProfile { get; private set; } = AttentionProfile.Standard;
 
     Volume focusVolume;
@@ -79,6 +84,9 @@ public class ParameterDispatcher : MonoBehaviour
         CurrentPeripheralAttenuation = Mathf.Clamp01(output.peripheralAttenuation);
         CurrentNotificationDistraction = Mathf.Clamp01(output.notificationDistraction);
         CurrentNotificationCount = Mathf.Max(0,output.notificationCount);
+        CurrentTargetSaliency = Mathf.Clamp01(output.targetSaliency);
+        CurrentReticleScale = Mathf.Max(0f, output.reticleScale);
+        CurrentTrajectoryGuide = Mathf.Clamp01(output.trajectoryGuide);
 
         if (focusVolume != null)
         {

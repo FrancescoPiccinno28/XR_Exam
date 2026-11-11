@@ -13,4 +13,9 @@ public struct AdaptiveOutput
     public float peripheralAttenuation;
     public float notificationDistraction;
     public int notificationCount;
+
+    // Aiuti all'utente (piu' alti nel profilo Support, ridotti in Challenge).
+    public float targetSaliency;   // 0..1: evidenza del bersaglio (contorno luminoso pulsante)
+    public float reticleScale;     // moltiplicatore della dimensione del mirino (1 = normale)
+    public float trajectoryGuide;  // 0..1: traiettoria prevista + punto d'impatto + freccia di correzione
 }

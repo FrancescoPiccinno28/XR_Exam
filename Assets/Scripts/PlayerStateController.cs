@@ -62,6 +62,9 @@ public class PlayerStateController : MonoBehaviour
     public bool enableAudioDistractor = true;
     public bool enableScorePopupDistractor = true;
 
+    [Tooltip("Aiuti del profilo Support: bersaglio evidenziato, mirino, guida della traiettoria.")]
+    public bool enableSupportAssist = true;
+
     PeripheralLightDistractor peripheralLights;
     MovingDistractorSpawner movingSpawner;
     NotificationDistractor notificationDistractor;
@@ -82,6 +85,7 @@ public class PlayerStateController : MonoBehaviour
         targetFadeDistractor = CreateDistractor<TargetFadeDistractor>("Target Fade Distractor", enableTargetFadeDistractor);
         audioDistractor = CreateDistractor<AudioDistractor>("Audio Distractor", enableAudioDistractor);
         scorePopupDistractor = CreateDistractor<ScorePopupDistractor>("Score Popup Distractor", enableScorePopupDistractor);
+        CreateDistractor<SupportAssistController>("Support Assist", enableSupportAssist); // non e' un distrattore, ma si crea allo stesso modo
 
         if (autoCreateUI)
         {
