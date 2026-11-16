@@ -290,6 +290,7 @@ public class SessionManager : MonoBehaviour
         {
             case PlayerStateController.AttentionMode.Manual: return "Manuale";
             case PlayerStateController.AttentionMode.Adaptive: return "Adattiva";
+            case PlayerStateController.AttentionMode.Baseline: return "Baseline";
             default: return "Test";
         }
     }
@@ -618,7 +619,7 @@ public class SessionManager : MonoBehaviour
 
         if (ScoreManager.Instance != null) ScoreManager.Instance.ResetScore();
         if (AimDebugVisuals.Instance != null) AimDebugVisuals.Instance.ClearImpactMarkers();
-        foreach (ArrowController arrow in FindObjectsByType<ArrowController>(FindObjectsSortMode.None))
+        foreach (ArrowController arrow in FindObjectsByType<ArrowController>())
         {
             Destroy(arrow.gameObject); // frecce ancora conficcate nel bersaglio
         }

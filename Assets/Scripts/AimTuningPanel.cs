@@ -46,6 +46,8 @@ public class AimTuningPanel : MonoBehaviour
 
         EnsureEventSystem();
         BuildPanel();
+        // Nascosto da subito se showTuningPanel e' false (evita un frame di pannello visibile).
+        if (canvasGO != null) canvasGO.SetActive(aim != null && aim.showTuningPanel);
 
         toggleAction = new InputAction("ToggleAimTuningPanel", InputActionType.Button);
         toggleAction.AddBinding("<Keyboard>/t");

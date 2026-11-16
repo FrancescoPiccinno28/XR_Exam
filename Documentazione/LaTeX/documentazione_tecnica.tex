@@ -1,0 +1,653 @@
+% =====================================================================
+% Adaptive Focus Trainer - Documentazione tecnica (README tecnico)
+% Progetto d'esame NEURAR, corso di Realta' Estesa (Prof. Lucio De Paolis)
+% Compilare con pdfLaTeX (due passaggi per indice e copertina).
+% =====================================================================
+\documentclass[10pt,a4paper]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\input{preambolo}
+
+\hypersetup{
+  pdftitle={Adaptive Focus Trainer - Documentazione tecnica},
+  pdfauthor={Francesco Piccinno},
+  pdfsubject={Progetto d'esame NEURAR - Realta' Estesa}
+}
+
+\begin{document}
+
+\title{\textbf{Adaptive Focus Trainer}\\[0.5em]
+  \large Ambiente XR adattivo per il training attentivo\\ in un compito sportivo di precisione (tiro con l'arco)\\[1.2em]
+  \Large Documentazione tecnica (README tecnico)}
+\author{Francesco Piccinno\\[0.4em]
+  \small Progetto d'esame NEURAR --- Corso di Realtà Estesa (6 CFU), Prof.\ Lucio De Paolis}
+\date{15 novembre 2026}
+\maketitle
+
+\begin{center}
+\small
+\begin{tabular}{>{\bfseries}l p{10cm}}
+\toprule
+Risorse coinvolte & Giovanni D'Errico, Giulia Pellegrino, Leonardo Dinoi \\
+Progetto Unity & XR\_Exam --- scena \path{Assets/Scenes/SampleScene.unity} \\
+Ambiente & Unity 6000.4.2f1, URP 17.4, XR Interaction Toolkit 3.6, OpenXR 1.16, Input System 1.19 \\
+Dispositivo & Meta Quest Pro collegato al PC via Quest Link (PC VR); modalità desktop di riserva con mouse e tastiera \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Questo documento è il \textbf{README tecnico} richiesto dalla traccia d'esame: descrive l'architettura, i
+moduli, le modalità operative, i controlli, la configurazione, il logging e le istruzioni di esecuzione. Le
+motivazioni del task sportivo e delle scelte di adattamento sono nella \textbf{nota progettuale}, consegnata come
+documento separato.
+
+\clearpage
+\tableofcontents
+\clearpage
+
+% =====================================================================
+\section{Panoramica}
+% =====================================================================
+Adaptive Focus Trainer è un'applicazione XR in Unity per l'allenamento della focalizzazione attentiva prima di un
+gesto sportivo di precisione. L'utente tira con l'arco verso un bersaglio virtuale mentre la scena presenta
+distrattori controllati (oggetti in movimento, luci, notifiche, suoni, variazioni dello sfondo e del bersaglio).
+Un indice simulato di focalizzazione e carico cognitivo viene tradotto da una \textbf{policy adattiva} in tre
+profili operativi (\textbf{Support}, \textbf{Standard}, \textbf{Challenge}), e i profili in \textbf{parametri
+dell'output XR} applicati in tempo reale.
+
+Il prototipo non riproduce la biomeccanica del tiro: il focus è la catena \textbf{stato dell'utente $\rightarrow$
+policy adattiva $\rightarrow$ parametri dell'output XR}, progettata perché la sorgente simulata possa essere
+sostituita da una sorgente reale (biosegnali, eye tracking, moduli esterni) senza modificare i componenti grafici.
+
+\subsection{Requisiti della traccia e dove sono implementati}
+\begin{xltabular}{\textwidth}{P{5.2cm} L}
+\toprule
+\textbf{Requisito} & \textbf{Implementazione} \\
+\midrule
+\endhead
+Task di precisione con preparazione distinta dall'esecuzione &
+Arco con carica (grilletto o SPAZIO tenuto premuto = preparazione) e rilascio (esecuzione); mira con il laser del
+controller destro o con il mouse; impatto e distanza dal centro calcolati per ogni tiro (\code{BowShooter},
+\code{ArrowAimController}, \code{ArrowController}). \\ \addlinespace[0.3em]
+Simulazione dello stato (focus, carico, timestamp, confidence) &
+Pannello manuale a slider; sorgente esterna (client Node.js) che invia campioni JSON con timestamp e confidence
+al server HTTP integrato nell'app (\code{AttentionDataReader}). \\ \addlinespace[0.3em]
+Policy separata dalla logica del task, con stabilizzazione &
+\code{AdaptivePolicyManager}: tre profili, isteresi a doppia soglia e tempo minimo di permanenza. \\ \addlinespace[0.3em]
+Almeno tre parametri visivi controllati dalla policy &
+Sette parametri visivi (sfocatura, vignettatura, intensità dei distrattori, notifiche, evidenza del bersaglio,
+dimensione del mirino, guida della traiettoria) più l'audio come estensione. \\ \addlinespace[0.3em]
+Condizioni baseline e adaptive selezionabili &
+Schermata iniziale con quattro condizioni: Manuale, Adattiva, Test, \textbf{Baseline}. \\ \addlinespace[0.3em]
+Logging CSV di eventi, stato, profilo, parametri e prestazione &
+Un insieme di file per sessione: tiri, eventi, transizioni di profilo, riepilogo, configurazione adottata
+(\code{SessionManager}, \code{ShotLogger}). \\ \addlinespace[0.3em]
+Sorgente sostituibile senza toccare la grafica &
+Interfaccia \code{IUserStateProvider} e contratto JSON documentato (\path{ExternalAttentionClient/PROTOCOLLO.md}). \\ \bottomrule
+\end{xltabular}
+
+\subsection{Estensioni facoltative realizzate}
+\begin{itemize}
+  \item \textbf{Ricezione dello stato da una sorgente esterna} tramite HTTP (client e server disaccoppiati):
+        equivalente alla ricezione via UDP/WebSocket indicata dalla traccia.
+  \item \textbf{Feedback sonoro}: distrattore audio spaziale sintetizzato proceduralmente.
+  \item \textbf{Interferenza riproducibile}: sequenze di distrattori guidate da file e da un seme, identiche per
+        tutti i partecipanti.
+  \item \textbf{Aiuti adattivi} nel profilo Support (bersaglio evidenziato, mirino ingrandito, traiettoria prevista).
+  \item \textbf{Pannello dell'operatore} per accendere e spegnere ogni distrattore durante la sessione.
+  \item \textbf{Configurazione di sessione da file} (partecipante, numero di tiri) e log organizzati per partecipante.
+\end{itemize}
+
+% =====================================================================
+\section{Requisiti e installazione}
+% =====================================================================
+\subsection{Software e hardware}
+\begin{xltabular}{\textwidth}{P{3.6cm} L}
+\toprule
+\textbf{Componente} & \textbf{Versione / note} \\
+\midrule
+\endhead
+Unity Editor & 6000.4.2f1, con il modulo \emph{Windows Build Support} per la build \\ \addlinespace[0.3em]
+Pacchetti principali & Universal RP 17.4, XR Interaction Toolkit 3.6 (con gli Starter Assets), OpenXR 1.16,
+XR Plug-in Management 4.7, Input System 1.19, uGUI 2.0 \\ \addlinespace[0.3em]
+Visore & Meta Quest Pro (o altro Quest) collegato al PC Windows con Quest Link o Air Link \\ \addlinespace[0.3em]
+Runtime OpenXR & App Meta Quest Link sul PC, impostata come runtime OpenXR attivo \\ \addlinespace[0.3em]
+Node.js & Versione 16 o successiva, per il client esterno dei dati di attenzione (nessun pacchetto da installare) \\ \addlinespace[0.3em]
+Senza visore & L'app funziona anche in modalità desktop: mira con il mouse, tiro con SPAZIO \\ \bottomrule
+\end{xltabular}
+
+\subsection{Struttura del repository}
+\begin{lstlisting}
+XR_Exam/
+|-- Assets/
+|   |-- Scenes/SampleScene.unity           scena unica del progetto
+|   |-- Scripts/                           tutto il codice C# (sezione 4)
+|   |-- StreamingAssets/
+|   |   |-- SessionConfig.json             configurazione della sessione
+|   |   `-- TestSequences/
+|   |       |-- interferenza_test_01.csv   interferenza variabile (modalita' Test)
+|   |       |-- baseline.csv               interferenza costante (modalita' Baseline)
+|   |       `-- sequenza_test_01.csv       sequenza di stato (non usata dalle modalita' attuali)
+|   |-- Environment/Stadium/Materials/     materiali degli spalti
+|   `-- Material/, Prefabs/Arrow.prefab    materiali di scena e freccia
+|-- ExternalAttentionClient/               client Node.js e contratto dei dati
+|   |-- simulator.js, package.json
+|   `-- PROTOCOLLO.md, attention-sample.schema.json
+|-- Documentazione/                        formato dei log e sorgenti LaTeX di questi documenti
+`-- Logs/                                  log delle sessioni (creata a runtime, esclusa da git)
+    |-- README.md                          guida alla lettura dei log
+    `-- Sessions/<partecipante>/Session<N>/
+\end{lstlisting}
+
+\subsection{Apertura del progetto}
+\begin{enumerate}
+  \item Clonare il repository (\code{git clone} \path{https://github.com/FrancescoPiccinno28/XR_Exam.git}).
+  \item Aprire la cartella con Unity Hub, usando l'Editor 6000.4.2f1.
+  \item Aprire la scena \path{Assets/Scenes/SampleScene.unity}.
+  \item Per la VR: avviare Quest Link sul PC e indossare il visore prima di premere Play.
+\end{enumerate}
+
+% =====================================================================
+\section{Esecuzione e controlli}
+% =====================================================================
+\subsection{Avvio rapido}
+\begin{enumerate}
+  \item \textbf{Configurare la sessione} in \path{StreamingAssets/SessionConfig.json} (codice partecipante,
+        numero di tiri; sezione~\ref{sec:sessionconfig}).
+  \item \textbf{Avviare il client dei dati di attenzione} (necessario in Adattiva, Test e Baseline; non in Manuale):
+\begin{lstlisting}
+cd ExternalAttentionClient
+node simulator.js
+# opzioni: --url=http://127.0.0.1:8765/attention  --window=2000  --tick=100
+#          --source=simulatore-01  --max-step=0.015  --max-confidence-step=0.006
+\end{lstlisting}
+  \item \textbf{Avviare l'app} (Play nell'Editor oppure l'eseguibile della build).
+  \item Nella schermata iniziale scegliere il \textbf{tipo di sfida} (usato solo in Manuale e Adattiva) e la
+        \textbf{condizione}: da questo momento inizia la sessione e vengono creati i file di log.
+  \item \textbf{Tirare}. Se \code{shotsPerSession} è positivo, dopo l'ultimo tiro compare il pannello
+        \emph{Sessione completata} con il pulsante \textbf{NUOVA SESSIONE}, che riporta alla schermata iniziale
+        senza chiudere l'app.
+\end{enumerate}
+
+\subsection{Controlli del partecipante}
+\begin{xltabular}{\textwidth}{P{5cm} L P{3.6cm}}
+\toprule
+\textbf{Azione} & \textbf{Visore (Quest)} & \textbf{Desktop} \\
+\midrule
+\endhead
+Mirare & Laser del controller destro (Near-Far Interactor) & Mouse \\ \addlinespace[0.3em]
+Preparare il tiro (carica) & Tenere premuto il grilletto destro & Tenere premuto SPAZIO \\ \addlinespace[0.3em]
+Scoccare & Rilasciare il grilletto & Rilasciare SPAZIO \\ \addlinespace[0.3em]
+Pannello di taratura della mira (sviluppo, nascosto di default) & Tasto X del controller sinistro & Tasto T \\ \bottomrule
+\end{xltabular}
+
+La forza del tiro cresce con il tempo di carica (velocità di lancio tra 55 e 75~m/s nella scena). Se il laser
+destro punta un elemento dell'interfaccia, il grilletto serve a cliccare e non carica il tiro.
+
+\subsection{Interfaccia dell'operatore (monitor)}
+L'interfaccia dell'operatore è disegnata sul monitor del PC e non è visibile nel visore, così lo sperimentatore
+può guidare la sessione mentre il partecipante tira.
+
+\begin{xltabular}{\textwidth}{P{4.2cm} P{3cm} L}
+\toprule
+\textbf{Elemento} & \textbf{Posizione} & \textbf{Funzione} \\
+\midrule
+\endhead
+Schermata iniziale & Centro & Scelta del tipo di sfida e della condizione (Manuale, Adattiva, Test, Baseline);
+avvia la sessione \\ \addlinespace[0.3em]
+Slider Focus / Carico cognitivo / Confidenza & In alto al centro & In Manuale impostano lo stato; in Adattiva
+forzano temporaneamente i valori (override); in Test e Baseline mostrano i valori ricevuti e sono bloccati \\ \addlinespace[0.3em]
+Pulsante \emph{Modalità} & In alto a destra & Cicla Manuale $\rightarrow$ Adattiva $\rightarrow$ Test
+$\rightarrow$ Baseline durante la sessione \\ \addlinespace[0.3em]
+Pulsante \emph{Sfida} & Sotto il pulsante Modalità & Cambia profilo (Support $\rightarrow$ Standard $\rightarrow$
+Challenge); in Adattiva è un cambio temporaneo; in Test e Baseline è disattivato \\ \addlinespace[0.3em]
+Pannello \emph{Distrattori attivi} & A sinistra & Accende e spegne ogni distrattore; pulsanti \emph{Tutti attivi}
+e \emph{Nessuno} \\ \addlinespace[0.3em]
+Punteggio e tiri & In alto a sinistra & Punteggio totale, tiri fatti su tiri previsti, esito dell'ultimo tiro \\ \addlinespace[0.3em]
+Legenda dei comandi & In basso a sinistra & Promemoria dei comandi di tiro \\ \bottomrule
+\end{xltabular}
+
+% =====================================================================
+\section{Architettura software}
+% =====================================================================
+L'architettura segue la pipeline minima richiesta dalla traccia. Ogni stadio comunica con il successivo solo
+attraverso un'interfaccia o una struttura dati: il simulatore non tocca mai gli oggetti grafici, la policy non
+conosce i distrattori e i distrattori leggono solo i valori pubblicati dal dispatcher.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=0.6cm]
+  \node[stage, text width=3.1cm, minimum height=2.3cm] (sp)
+    {\textbf{1. State Provider}\\[2pt] IUserStateProvider\\ Manuale: slider\\
+     altre modalità:\\ AttentionDataReader};
+  \node[stage, text width=3.1cm, minimum height=2.3cm, right=of sp] (pm)
+    {\textbf{2. Policy Manager}\\[2pt] AdaptivePolicyManager\\ attentionLevel\\
+     profilo + isteresi\\ $\rightarrow$ AdaptiveOutput};
+  \node[stage, text width=3.1cm, minimum height=2.3cm, right=of pm] (pd)
+    {\textbf{3. Dispatcher}\\[2pt] ParameterDispatcher\\ pubblica i valori correnti;\\
+     volumi URP (sfocatura,\\ vignettatura)};
+  \node[stage, text width=3.1cm, minimum height=2.3cm, right=of pd] (xo)
+    {\textbf{4. XR Output}\\[2pt] 7 distrattori\\ SupportAssistController\\ (aiuti Support)\\
+     post-processing};
+  \draw[flow] (sp) -- (pm);
+  \draw[flow] (pm) -- (pd);
+  \draw[flow] (pd) -- (xo);
+  \node[aux, text width=4.25cm, below=1.1cm of sp.south west, anchor=north west] (cl)
+    {\textbf{Client esterno (Node.js)}\\ simulator.js o sorgente reale\\ POST /attention ogni 2 s};
+  \node[aux, text width=4.25cm, right=0.45cm of cl] (sq)
+    {\textbf{Sequenza di interferenza}\\ InterferenceScript + InterferenceClock\\ Test / Baseline (file + seme)};
+  \node[aux, text width=4.25cm, right=0.45cm of sq] (lg)
+    {\textbf{Sessione e log}\\ SessionManager $\cdot$ ShotLogger\\ stato, profilo, parametri, prestazione};
+  \draw[feed] (cl.north) -- (sp.south);
+  \draw[feed] (sq.north) -- (pm.south);
+\end{tikzpicture}
+\caption{Pipeline State Provider $\rightarrow$ Policy Manager $\rightarrow$ Parameter Dispatcher $\rightarrow$ XR
+Output, con la sorgente esterna dei dati, la sequenza di interferenza e il logging.}
+\end{figure}
+
+\subsection{Componenti per area}
+\begin{xltabular}{\textwidth}{P{2.4cm} P{6.2cm} L}
+\toprule
+\textbf{Area} & \textbf{Script} & \textbf{Responsabilità} \\
+\midrule
+\endhead
+Stato utente & \code{UserState}, \code{IUserStateProvider} & Struttura dello stato (focus, carico cognitivo,
+confidence, timestamp) e interfaccia comune delle sorgenti \\
+ & \code{ManualUserStateProvider} & Sorgente manuale (slider) \\
+ & \code{AttentionDataReader}, \code{AttentionHttpServer}, \code{AttentionDataSample} & Server HTTP locale,
+validazione del contratto JSON, consegna dei campioni al thread principale \\
+ & \code{TestSequenceUserStateProvider} & Sorgente da file CSV di stato: presente ma non usata dalle modalità
+attuali \\ \addlinespace[0.3em]
+Policy & \code{AdaptivePolicyManager}, \code{AttentionProfile}, \code{AdaptiveOutput} & Calcolo di
+attentionLevel, profili, isteresi, parametri dell'output \\ \addlinespace[0.3em]
+Dispatcher & \code{ParameterDispatcher} & Valori correnti per i componenti di output; volumi URP di sfocatura e
+vignettatura \\ \addlinespace[0.3em]
+Output & \code{MovingDistractorSpawner}, \code{MovingDistractorObject}, \code{PeripheralLightDistractor},
+\code{NotificationDistractor}, \code{BackdropColorDistractor}, \code{TargetFadeDistractor},
+\code{AudioDistractor}, \code{ScorePopupDistractor} & Distrattori (sezione~\ref{sec:distrattori}) \\
+ & \code{SupportAssistController} & Aiuti del profilo Support (sezione~\ref{sec:aiuti}) \\ \addlinespace[0.3em]
+Interferenza & \code{InterferenceScript}, \code{InterferenceClock} & Sequenze di Test e Baseline; generatori
+casuali con seme e orologio di sessione \\ \addlinespace[0.3em]
+Task di tiro & \code{BowShooter}, \code{ArrowAimController}, \code{ArrowController}, \code{ScoreManager} & Carica e
+lancio, mira, volo e impatto, punteggio e interfaccia del punteggio \\ \addlinespace[0.3em]
+Sessione e log & \code{SessionManager}, \code{SessionConfig}, \code{ShotLogger}, \code{ShotRecord},
+\code{CsvUtil} & Ciclo di vita della sessione, limite di tiri, file di log \\ \addlinespace[0.3em]
+Interfaccia & \code{GameModeSelector}, \code{PlayerStateController}, \code{DistractorControlPanel} & Schermata
+iniziale, slider e pulsanti, pannello dei distrattori; creazione dei distrattori \\ \addlinespace[0.3em]
+Taratura (sviluppo) & \code{AimDebugVisuals}, \code{AimTuningPanel}, \code{AimCalibrationManager},
+\code{TargetCalibrationListener} & Strumenti usati per tarare la mira; restano nel codice ma sono spenti di default (\code{showTuningPanel}, \code{showAimMarker}, \code{showPredictedImpactMarker}, \code{showImpactMarkers} a \code{false} in \code{ArrowAimController}; calibrazione con \code{calibrationEnabled} a \code{false}) \\ \bottomrule
+\end{xltabular}
+
+\subsection{Inizializzazione}
+I gestori principali si creano da soli all'avvio (\code{RuntimeInitializeOnLoadMethod}), quindi la scena contiene
+solo gli oggetti visibili e pochi componenti di configurazione:
+\begin{itemize}
+  \item \code{AdaptivePolicyManager}, \code{ManualUserStateProvider}, \code{AttentionDataReader},
+        \code{SessionManager}: prima del caricamento della scena (persistono tra le scene).
+  \item \code{ParameterDispatcher} e \code{GameModeSelector}: dopo il caricamento della scena.
+  \item \code{PlayerStateController} (in scena) crea l'interfaccia dell'operatore, la sequenza di interferenza e
+        tutti i distrattori, e li registra nel pannello dell'operatore.
+  \item \code{ScoreManager} (in scena) crea lo \code{ShotLogger}.
+\end{itemize}
+
+% =====================================================================
+\section{Modalità operative}\label{sec:modalita}
+% =====================================================================
+La condizione si sceglie nella schermata iniziale e si può cambiare durante la sessione con il pulsante
+\emph{Modalità} (ogni cambio è registrato nel log degli eventi).
+
+\begin{xltabular}{\textwidth}{>{\bfseries}P{2.9cm} L L L L}
+\toprule
+\textbf{} & \textbf{Manuale} & \textbf{Adattiva} & \textbf{Test} & \textbf{Baseline} \\
+\midrule
+\endhead
+Ruolo & Dimostrazione e collaudo del mapping & Condizione \textbf{adaptive} & Test per la persona con
+interferenza variabile & Condizione \textbf{baseline} (non adattiva di riferimento) \\ \addlinespace[0.3em]
+Sorgente dello stato & Slider dell'operatore & Server (client Node) & Server (solo misurato) & Server (solo
+misurato) \\ \addlinespace[0.3em]
+Profilo & Scelto dall'operatore & Si auto-adatta (isteresi) & Dal file, variabile & Dal file, fisso (Standard) \\ \addlinespace[0.3em]
+Livello che guida i parametri & attentionLevel & attentionLevel & \code{Level} del file (variabile) &
+\code{Level} del file (costante 0.5) \\ \addlinespace[0.3em]
+Slider & Modificabili & Override temporaneo & Bloccati & Bloccati \\ \addlinespace[0.3em]
+Riproducibilità dei distrattori & No (seme casuale) & No (seme casuale) & Sì (seme del file) & Sì (seme del
+file) \\ \bottomrule
+\end{xltabular}
+
+\subsection{Manuale}
+L'operatore imposta focus, carico cognitivo e confidence con gli slider; la policy calcola l'attentionLevel e
+aggiorna subito i parametri. Il profilo è quello scelto dall'operatore (pulsante \emph{Sfida}). Serve a mostrare
+come lo stato si traduce in profilo e parametri, e a portare il sistema in uno stato preciso.
+
+\subsection{Adattiva}
+Lo stato arriva dal client esterno, che simula l'arrivo dei segnali dell'utente. Il profilo si adatta da solo con
+isteresi e tempo minimo di permanenza (sezione~\ref{sec:isteresi}). Gli slider mostrano i valori ricevuti; se
+l'operatore li sposta, i valori vengono \textbf{forzati} subito e comunicati al client nella risposta successiva
+(\code{operatorOverride}), che riprende a generare da quel punto.
+
+\subsection{Test e Baseline}
+In entrambe lo stato arriva dal server ma viene \textbf{solo misurato e registrato}: profilo, intensità dei
+distrattori, aiuti e scelte casuali seguono un file di sequenza con seme, uguale per tutti i partecipanti.
+In \textbf{Test} la sequenza varia nel tempo (\path{interferenza_test_01.csv}: tre minuti in Standard, Challenge
+e Support, poi ripete). In \textbf{Baseline} il file \path{baseline.csv} ha una sola riga: livello 0.5 e profilo
+Standard costanti per tutta la sessione, cioè la condizione non adattiva di riferimento da confrontare con
+l'Adattiva.
+
+\begin{nota}{Nota sull'interpretazione}
+In Test e Baseline la scena non reagisce all'attenzione: è lo stimolo a essere fisso e la risposta della persona
+(prestazione e stato misurato) a essere osservata. Con il client attuale i valori di attenzione sono simulati
+(random walk) e quindi non hanno relazione con i distrattori: dimostrano che la pipeline misura e registra lo stato,
+pronta per una sorgente reale.
+\end{nota}
+
+% =====================================================================
+\section{Parametri dell'output XR}
+% =====================================================================
+\subsection{Distrattori}\label{sec:distrattori}
+Ogni distrattore legge solo da \code{ParameterDispatcher} (\code{CurrentDistractionIntensity},
+\code{CurrentProfile} e, per le notifiche, \code{CurrentNotificationCount} /
+\code{CurrentNotificationDistraction}) e si spegne del tutto quando viene disattivato dal pannello.
+
+\begin{xltabular}{\textwidth}{P{3.9cm} L L}
+\toprule
+\textbf{Distrattore (codice nei log)} & \textbf{Comportamento} & \textbf{Cosa lo guida} \\
+\midrule
+\endhead
+Sfocatura del bersaglio (\code{Blur}) & Depth of Field gaussiano tra 10 e 17~m (volume URP) & BlurWeight =
+livello guida \\ \addlinespace[0.3em]
+Oggetti in movimento (\code{MovingObjects}) & Cubi e sfere di 0.35--1.5~m che attraversano la scena 1.5~m dietro
+il bersaglio & Frequenza (da ogni 6~s a ogni 1~s) e velocità (1.5--6~m/s) crescono con l'intensità; nessuno sotto
+0.15 \\ \addlinespace[0.3em]
+Luci sui pali (\code{PillarLights}) & Lampade sui quattro pali con luce colorata pulsante e alone (Bloom) &
+Intensità (fino a 60) e velocità di pulsazione (0.5--4~Hz) \\ \addlinespace[0.3em]
+Notifiche lampeggianti (\code{Notifications}) & Icone con \guillemotleft!\guillemotright{} ai bordi della vista che
+lampeggiano e cambiano posizione; nel visore sono davanti agli occhi & Numero (max 2 in Standard, 5 in Challenge) e
+frequenza; assenti in Support \\ \addlinespace[0.3em]
+Sfondo che cambia colore (\code{BackdropColor}) & Il pannello dietro il bersaglio cambia colore & Standard:
+gradiente continuo; Challenge: cambi netti a intervalli casuali; Support: torna al colore base \\ \addlinespace[0.3em]
+Bersaglio trasparente (\code{TargetFade}) & Il bersaglio sbiadisce e torna solido con durate casuali & Opacità
+minima fino a 0.2 con intensità massima \\ \addlinespace[0.3em]
+Suoni di disturbo (\code{Audio}) & Suoni sintetizzati (notifiche, vibrazioni, colpi, allarme) spazializzati di
+lato o alle spalle & Intervallo da 12~s a 2~s, volume 0.2--0.9; allarme e doppio suono solo in Challenge \\ \addlinespace[0.3em]
+Punteggio al centro (\code{ScorePopup}) & Dopo ogni tiro il punteggio compare al centro della vista, si ingrandisce
+e svanisce & Solo con intensità almeno 0.6 \\ \bottomrule
+\end{xltabular}
+
+\subsection{Aiuti del profilo Support}\label{sec:aiuti}
+\code{SupportAssistController} applica tre parametri di assistenza, decisi dalla policy e letti dal dispatcher.
+Tutti i segni sono piatti sulla superficie del bersaglio, così nel visore appaiono identici ai due occhi.
+
+\begin{xltabular}{\textwidth}{L P{3.4cm} P{1.75cm} P{1.75cm}}
+\toprule
+\textbf{Parametro} & \textbf{Support} & \textbf{Standard} & \textbf{Challenge} \\
+\midrule
+\endhead
+Evidenza del bersaglio (\code{TargetSaliency}): contorno dorato pulsante e anello sul centro & 0.5--1, più forte
+con attenzione bassa & 0 & 0 \\ \addlinespace[0.3em]
+Dimensione del mirino (\code{ReticleScale}); in Support colore secondo il punteggio previsto & 1.8 (verde 8--10,
+giallo 5--7, rosso) & 1.0 & 0.6 \\ \addlinespace[0.3em]
+Guida della traiettoria (\code{TrajectoryGuide}): traiettoria prevista, punto d'impatto, freccia di correzione &
+Attiva & --- & --- \\ \addlinespace[0.3em]
+Vignettatura periferica (\code{Vignette}) & $0.5 \times (1 - \text{livello guida})$ & --- & --- \\ \bottomrule
+\end{xltabular}
+
+\subsection{Scenografia}
+Dietro il bersaglio è presente una tribuna ad arco (oggetto \code{Spalti} nella scena: gradoni, panche per
+settore, circa 300 spettatori stilizzati, due torri faro). È statica, senza collider e identica in tutte le
+condizioni, quindi non introduce distrazione variabile; è marcata come statica per il batching.
+
+% =====================================================================
+\section{Policy adattiva}
+% =====================================================================
+\subsection{Dallo stato all'attentionLevel}
+\[
+\text{attentionLevel} = \operatorname{clamp}_{[0,1]}\big(\text{focus} - 0.5 \cdot \text{cognitiveLoad}\big)
+\times \text{confidence}
+\]
+Un focus alto con carico basso produce un valore alto; un carico alto lo abbassa; una confidence bassa rende la
+policy più prudente, perché riduce il valore e quindi impedisce di salire di profilo sulla base di una misura
+incerta. Il peso del carico cognitivo (0.5) è il parametro \code{cognitiveLoadWeight}.
+
+\subsection{Profili e stabilizzazione}\label{sec:isteresi}
+In modalità Adattiva il profilo si aggiorna con un'\textbf{isteresi a doppia soglia} (soglia di salita più alta di
+quella di discesa per ogni confine) e un \textbf{tempo minimo di permanenza} di 3~s tra due cambi automatici. In
+questo modo uno stato che oscilla vicino a una soglia non provoca passaggi continui tra profili.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[prof/.style={stage, text width=3cm, minimum height=1.5cm, font=\small}]
+  \node[prof] (s) {\textbf{Support}\\ \footnotesize più guida,\\ \footnotesize meno distrattori};
+  \node[prof, right=2.3cm of s] (m) {\textbf{Standard}\\ \footnotesize configurazione\\
+    \footnotesize neutra};
+  \node[prof, right=2.3cm of m] (c) {\textbf{Challenge}\\ \footnotesize meno assistenza,\\
+    \footnotesize più interferenza};
+  \draw[flow] ([yshift=3.5mm]s.east) -- node[above, font=\footnotesize]{$\geq 0.35$} ([yshift=3.5mm]m.west);
+  \draw[flow] ([yshift=-3.5mm]m.west) -- node[below, font=\footnotesize]{$\leq 0.25$} ([yshift=-3.5mm]s.east);
+  \draw[flow] ([yshift=3.5mm]m.east) -- node[above, font=\footnotesize]{$\geq 0.65$} ([yshift=3.5mm]c.west);
+  \draw[flow] ([yshift=-3.5mm]c.west) -- node[below, font=\footnotesize]{$\leq 0.55$} ([yshift=-3.5mm]m.east);
+\end{tikzpicture}
+\caption{Soglie di isteresi sull'attentionLevel (valori predefiniti). Il cambio automatico avviene solo in
+Adattiva e solo dopo almeno 3~s dal cambio precedente.}
+\end{figure}
+
+Il passo del random walk del simulatore è stato tarato in funzione di questi margini (0.015 per focus e carico,
+0.006 per la confidence ogni 100~ms, media su 2~s): con passi più ampi il segnale medio attraversava le soglie da
+solo e nessuna isteresi poteva compensarlo.
+
+\subsection{Dal profilo ai parametri}
+\begin{xltabular}{\textwidth}{P{5.2cm} L}
+\toprule
+\textbf{Parametro (\code{AdaptiveOutput})} & \textbf{Calcolo} \\
+\midrule
+\endhead
+\code{distractionIntensity} & $\operatorname{clamp}_{[0,1]}(\text{livello guida} \times m)$, con $m$ = 0.4 in
+Support, 1.0 in Standard, 1.6 in Challenge \\ \addlinespace[0.3em]
+\code{blurWeight} & livello guida (peso del volume di Depth of Field) \\ \addlinespace[0.3em]
+\code{peripheralAttenuation} & Support: $0.5 \times (1 - \text{livello guida})$; altrimenti 0 \\ \addlinespace[0.3em]
+\code{notificationDistraction} & Standard: livello $\times$ 0.6; Challenge: livello $\times$ 1.2; Support: 0 \\ \addlinespace[0.3em]
+\code{notificationCount} & $\operatorname{round}(\max \times \text{distractionIntensity})$, con $\max$ = 2 in
+Standard e 5 in Challenge \\ \addlinespace[0.3em]
+\code{targetSaliency}, \code{reticleScale}, \code{trajectoryGuide} & Sezione~\ref{sec:aiuti} \\ \bottomrule
+\end{xltabular}
+
+Il \textbf{livello guida} è l'attentionLevel in Manuale e Adattiva, e il valore \code{Level} del file di sequenza
+in Test e Baseline. Tutti i valori sono campi pubblici dell'\code{AdaptivePolicyManager} modificabili
+dall'Inspector, e vengono copiati in \path{_SessionInfo.json} all'inizio di ogni sessione.
+
+% =====================================================================
+\section{Task di tiro e metriche}
+% =====================================================================
+\subsection{Mira e volo}
+\begin{itemize}
+  \item \textbf{Raggio di mira}: nel visore il laser del Near-Far Interactor destro, usando la sua origine
+        stabilizzata (la stessa con cui il laser viene disegnato); da desktop il raggio dalla camera attraverso il
+        mouse.
+  \item \textbf{Punto mirato}: intersezione del raggio con la faccia anteriore del bersaglio. Il punto di lancio
+        della freccia viene orientato verso quel punto, quindi la freccia parte esattamente verso dove si punta.
+  \item \textbf{Volo}: traiettoria analitica con gravità, controllata con raycast fotogramma per fotogramma; la
+        freccia ignora i collider del giocatore e si conficca nel punto d'impatto.
+  \item \textbf{Freccia persa}: se dopo 6~s non ha colpito nulla viene registrata come tiro fuori bersaglio, così
+        il log contiene tutti i tentativi.
+\end{itemize}
+
+\subsection{Punteggio e metriche per tiro}
+\begin{xltabular}{\textwidth}{P{4.2cm} L}
+\toprule
+\textbf{Metrica} & \textbf{Definizione} \\
+\midrule
+\endhead
+Tempo di preparazione & Dalla pressione del grilletto (o di SPAZIO) al rilascio \\ \addlinespace[0.3em]
+Distanza dal centro & Distanza dell'impatto dal centro in coordinate locali del bersaglio (0 = centro, 0.5 = bordo) \\ \addlinespace[0.3em]
+Punteggio & Dieci anelli larghi 0.05: $\text{punteggio} = \lfloor 10\,(1 - d / 0.5) \rfloor + 1$, con $d$ distanza
+dal centro; 0 fuori bersaglio \\ \addlinespace[0.3em]
+Stabilità della mira & Dispersione RMS del punto mirato nell'ultimo secondo prima del rilascio, in centimetri \\ \addlinespace[0.3em]
+Accuratezza (riepilogo) & Media delle distanze dal centro dei tiri a bersaglio \\ \addlinespace[0.3em]
+Precisione (riepilogo) & Dispersione degli impatti attorno al loro punto medio \\ \bottomrule
+\end{xltabular}
+
+% =====================================================================
+\section{Configurazione}
+% =====================================================================
+\subsection{Sessione --- SessionConfig.json}\label{sec:sessionconfig}
+\begin{lstlisting}
+{
+    "participantId": "P01",
+    "sessionId": "",
+    "shotsPerSession": 10,
+    "notes": "prima prova"
+}
+\end{lstlisting}
+
+\begin{xltabular}{\textwidth}{P{3.4cm} L}
+\toprule
+\textbf{Campo} & \textbf{Significato} \\
+\midrule
+\endhead
+\code{participantId} & Codice del partecipante: compare in ogni riga dei log e dà il nome alla sua cartella \\ \addlinespace[0.3em]
+\code{sessionId} & Vuoto = numerazione automatica (Session1, Session2, \dots); altrimenti cartella
+\code{Session\_<id>} \\ \addlinespace[0.3em]
+\code{shotsPerSession} & Numero di tiri; 0 o negativo = nessun limite (la sessione si chiude chiudendo l'app) \\ \addlinespace[0.3em]
+\code{notes} & Note libere, copiate nei log \\ \bottomrule
+\end{xltabular}
+
+Il file si trova in \path{Assets/StreamingAssets/} (nella build: \path{XR_Exam_Data/StreamingAssets/}) ed è
+riletto a ogni nuova sessione, quindi si può modificare senza ricompilare né chiudere l'app.
+
+\subsection{Sequenze di interferenza}
+\begin{lstlisting}
+# seed=20261111
+Time_s,Level,Profile
+0,0.30,Standard
+30,0.70,
+60,0.50,Challenge
+...
+\end{lstlisting}
+\begin{itemize}
+  \item \code{Time\_s}: secondi dall'inizio del test; \code{Level}: livello 0--1 interpolato tra le righe;
+        \code{Profile}: profilo da quella riga in poi (vuoto = invariato).
+  \item La riga \code{\# seed=...} fissa il seme: stesso file e stesso seme producono gli stessi distrattori negli
+        stessi istanti.
+  \item \path{interferenza_test_01.csv} (Test) dura 180~s e ricomincia; \path{baseline.csv} (Baseline) contiene
+        solo \code{0,0.50,Standard}.
+\end{itemize}
+
+\subsection{Sorgente esterna dei dati di attenzione}
+\begin{xltabular}{\textwidth}{P{3cm} L}
+\toprule
+\textbf{Voce} & \textbf{Valore} \\
+\midrule
+\endhead
+Invio campioni & \code{POST} \path{http://127.0.0.1:8765/attention}, JSON, un campione ogni 2~s già mediato \\ \addlinespace[0.3em]
+Campi & \code{schemaVersion} (= 1), \code{focus}, \code{cognitiveLoad}, \code{confidence} obbligatori (0--1);
+\code{sequence}, \code{timestampMs}, \code{sourceId}, \code{windowSeconds} consigliati \\ \addlinespace[0.3em]
+Risposte & 200 accettato (eventuale \code{operatorOverride}); 400 dati non validi; 404/405 percorso o metodo
+errato \\ \addlinespace[0.3em]
+Stato del server & \code{GET} \path{http://127.0.0.1:8765/status} \\ \addlinespace[0.3em]
+Interruzione & Dopo 6~s senza campioni l'app mantiene gli ultimi valori e registra l'evento
+\code{AttentionDataLost} \\ \bottomrule
+\end{xltabular}
+
+Il contratto completo è in \path{ExternalAttentionClient/PROTOCOLLO.md} e lo schema JSON in
+\path{attention-sample.schema.json}. Per collegare una sorgente reale basta un programma che rispetti questo
+contratto: nessuno script di Unity deve essere modificato.
+
+% =====================================================================
+\section{Logging}
+% =====================================================================
+Ogni sessione inizia quando l'operatore sceglie la condizione e crea una propria cartella; nessun file viene
+sovrascritto. Numeri sempre con il punto decimale, CSV con escaping RFC~4180.
+
+\begin{lstlisting}
+Logs/Sessions/
+`-- P01/                                              cartella del partecipante
+    |-- Session1/
+    |   |-- 2026-11-11_11-02-17_Shots.csv               una riga per tentativo
+    |   |-- 2026-11-11_11-02-17_Events.csv              eventi della sessione
+    |   |-- 2026-11-11_11-02-17_ProfileTransitions.csv  cambi di profilo con il motivo
+    |   |-- 2026-11-11_11-02-17_Summary.txt             riepilogo leggibile
+    |   `-- 2026-11-11_11-02-17_SessionInfo.json        configurazione adottata
+    `-- Session2/ ...
+\end{lstlisting}
+
+\begin{xltabular}{\textwidth}{P{3.6cm} L}
+\toprule
+\textbf{File} & \textbf{Contenuto principale} \\
+\midrule
+\endhead
+\path{_Shots.csv} & Sessione, partecipante, numero e istante del tentativo, condizione, profilo; focus, carico,
+confidence, attentionLevel; valori di tutti i parametri applicati; distrattori attivi; opacità del bersaglio; tempo
+di preparazione, stabilità della mira, esito, punteggio, distanza dal centro e coordinate; seme, istante e livello
+della sequenza in Test e Baseline \\ \addlinespace[0.3em]
+\path{_Events.csv} & SessionStart, SessionEnd, ConditionChanged, ProfileChanged, DistractorToggled,
+OperatorOverride, ManualStateSet, AttentionDataStarted / Lost / Resumed / NotReceived \\ \addlinespace[0.3em]
+\path{_ProfileTransitions.csv} & Numero e istante di ogni transizione, profilo di partenza e di arrivo, motivo
+(operatore, auto-adattamento, sequenza di test, baseline) \\ \addlinespace[0.3em]
+\path{_SessionInfo.json} & Contenuto di SessionConfig, condizione e profilo iniziali, distrattori attivi, file e
+seme della sequenza, parametri della policy; a fine sessione durata, motivo, tiri e punteggio \\ \addlinespace[0.3em]
+\path{_Summary.txt} & Riepilogo leggibile: ultimi tiri, utilizzo delle modalità, accuratezza, precisione e medie \\ \bottomrule
+\end{xltabular}
+
+La descrizione di ogni colonna e di ogni evento è in \path{Documentazione/Formato_Log_e_Configurazione.md}; la
+guida alla lettura e all'interpretazione dei log, con esempi di analisi, è in \path{Logs/README.md}.
+
+% =====================================================================
+\section{Build}
+% =====================================================================
+\subsection{Piattaforma}
+La piattaforma di consegna è \textbf{Windows (PC VR)}: l'applicazione gira sul PC e il Quest Pro è collegato con
+Quest Link. In questa configurazione il client Node e il server dell'app sono sullo stesso computer
+(\code{127.0.0.1}), come durante lo sviluppo. Backend di scripting: \textbf{Mono}.
+
+\subsection{Procedura}
+\begin{enumerate}
+  \item Sul PC Windows: aggiornare il progetto (\code{git pull}) e aprirlo con Unity 6000.4.2f1.
+  \item Verificare che gli strumenti di taratura siano spenti (lo sono di default: vedi sezione sui moduli).
+  \item \emph{Edit $\rightarrow$ Project Settings $\rightarrow$ XR Plug-in Management}, scheda Windows: OpenXR
+        attivo, profilo di interazione dei controller Quest Touch Pro, \emph{Initialize XR on Startup} attivo.
+  \item Nell'app Meta Quest Link: impostare Meta Quest Link come runtime OpenXR attivo.
+  \item \emph{File $\rightarrow$ Build Profiles}: piattaforma Windows, scena \code{SampleScene}; per la misura degli
+        FPS una build \emph{Development} con il Profiler, per la consegna una build normale.
+  \item Compilare in una cartella esterna agli asset (ad esempio \path{Build/}, esclusa da git).
+\end{enumerate}
+
+\subsection{Contenuto della build ed esecuzione}
+\begin{lstlisting}
+Build/
+|-- XR_Exam.exe               eseguibile
+|-- XR_Exam_Data/             dati; StreamingAssets/ con config e sequenze modificabili
+|-- UnityPlayer.dll, MonoBleedingEdge/, UnityCrashHandler64.exe
+`-- Logs/Sessions/...         creata al primo avvio
+\end{lstlisting}
+\begin{enumerate}
+  \item Avviare Quest Link e indossare il visore (senza visore la build parte in modalità desktop).
+  \item Avviare il client: \code{node simulator.js} nella cartella \path{ExternalAttentionClient} (consegnata
+        accanto alla build).
+  \item Avviare \path{XR_Exam.exe}, scegliere la condizione e tirare.
+  \item Controllare i log in \path{Logs/Sessions/} accanto all'eseguibile.
+\end{enumerate}
+
+\begin{nota}{Verifica delle prestazioni}
+Requisito di accettazione: comportamento stabile con obiettivo di 60~FPS sul dispositivo target. La verifica va
+fatta con tutti i distrattori attivi in profilo Challenge (il caso più pesante), con il Profiler collegato alla
+build Development.
+\end{nota}
+
+% =====================================================================
+\section{Limiti noti e sviluppi futuri}
+% =====================================================================
+\begin{itemize}
+  \item \textbf{Stato simulato}: il client genera un random walk; in Test e Baseline i valori registrati non sono
+        legati ai distrattori. La pipeline è pronta per una sorgente reale tramite lo stesso contratto JSON.
+  \item \textbf{Fase di preparazione}: coincide con il tempo di carica; un'indicazione visiva esplicita delle fasi
+        (attesa, preparazione, tiro, esito) renderebbe la distinzione più evidente.
+  \item \textbf{Collegamento solo locale}: il server ascolta su \code{127.0.0.1}; per una sorgente su un altro
+        dispositivo andrebbe esteso l'indirizzo di ascolto.
+  \item \textbf{Riproducibilità}: gli istanti dei distrattori possono variare di un fotogramma; posizione degli
+        oggetti e dei suoni dipende da dove si trova la testa del partecipante; accendere o spegnere distrattori
+        durante un test lo rende non confrontabile.
+  \item \textbf{Configurazione della policy}: i parametri si modificano dall'Inspector; un file di configurazione
+        esterno permetterebbe di cambiarli anche nella build.
+  \item \textbf{Sviluppi}: eye tracking del Quest Pro come sorgente reale (stabilità dello sguardo sul bersaglio),
+        comunicazione WebSocket, foveated rendering, adattamento della difficoltà del task (distanza e dimensione
+        del bersaglio), dashboard di analisi dei CSV.
+\end{itemize}
+
+\end{document}

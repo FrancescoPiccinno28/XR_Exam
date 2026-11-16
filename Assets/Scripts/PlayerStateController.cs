@@ -10,16 +10,19 @@ public class PlayerStateController : MonoBehaviour
     {
         Manual,
         Adaptive,
-        Test
+        Test,       // interferenza variabile e riproducibile (interferenza_test_01.csv)
+        Baseline    // interferenza e profilo costanti (baseline.csv): condizione non adattiva di riferimento
     }
     public struct ModeUsageStats
     {
         public int manualActivations;
         public int adaptiveActivations;
         public int testActivations;
+        public int baselineActivations;
         public float manualSeconds;
         public float adaptiveSeconds;
         public float testSeconds;
+        public float baselineSeconds;
     }
 
     [Header("Modalità")]
@@ -32,9 +35,11 @@ public class PlayerStateController : MonoBehaviour
     public int manualActivations;
     public int adaptiveActivations;
     public int testActivations;
+    public int baselineActivations;
     public float manualTotalSeconds;
     public float adaptiveTotalSeconds;
     public float testTotalSeconds;
+    public float baselineTotalSeconds;
     float modeSessionStartTime;
     bool modeTrackingActive;
 
@@ -154,6 +159,7 @@ public class PlayerStateController : MonoBehaviour
                 case AttentionMode.Manual: manualTotalSeconds += elapsed; break;
                 case AttentionMode.Adaptive: adaptiveTotalSeconds += elapsed; break;
                 case AttentionMode.Test: testTotalSeconds += elapsed; break;
+                case AttentionMode.Baseline: baselineTotalSeconds += elapsed; break;
             }
         }
         modeTrackingActive = true;
@@ -164,6 +170,7 @@ public class PlayerStateController : MonoBehaviour
             case AttentionMode.Manual: manualActivations++; break;
             case AttentionMode.Adaptive: adaptiveActivations++; break;
             case AttentionMode.Test: testActivations++; break;
+            case AttentionMode.Baseline: baselineActivations++; break;
         }
 
         currentMode = mode;
@@ -175,11 +182,13 @@ public class PlayerStateController : MonoBehaviour
         if(confidenceSlider != null) confidenceSlider.interactable = slidersInteractable;
 
 
-        // Modalita' Test: i distrattori seguono la sequenza riproducibile (InterferenceScript).
+        // Modalita' Test e Baseline: i distrattori seguono una sequenza riproducibile
+        // (InterferenceScript): variabile in Test, costante in Baseline.
         // Va avviata/fermata PRIMA di SetActiveProvider, che ricalcola subito l'output.
         if (InterferenceScript.Instance != null)
         {
-            if (mode == AttentionMode.Test) InterferenceScript.Instance.StartScript();
+            if (mode == AttentionMode.Test) InterferenceScript.Instance.StartScript(false);
+            else if (mode == AttentionMode.Baseline) InterferenceScript.Instance.StartScript(true);
             else InterferenceScript.Instance.StopScript();
         }
 
@@ -192,8 +201,8 @@ public class PlayerStateController : MonoBehaviour
             switch (mode)
             {
                 case AttentionMode.Manual: provider = ManualUserStateProvider.Instance ; break;
-                // Test: lo stato arriva dal server come in Adattiva (viene misurato e registrato);
-                // a essere riproducibili sono i distrattori, non lo stato dell'utente.
+                // Test e Baseline: lo stato arriva dal server come in Adattiva (viene misurato e
+                // registrato); a essere riproducibili sono i distrattori, non lo stato dell'utente.
                 default: provider = AttentionDataReader.Instance; break;
             }
             AdaptivePolicyManager.Instance.SetActiveProvider(provider);
@@ -203,9 +212,9 @@ public class PlayerStateController : MonoBehaviour
         if(mode == AttentionMode.Manual)
         {
             PushManualState();
-        }else if((mode == AttentionMode.Adaptive || mode == AttentionMode.Test) && AttentionDataReader.Instance != null)
+        }else if(mode != AttentionMode.Manual && AttentionDataReader.Instance != null)
         {
-            // Adattiva e Test: gli slider mostrano i valori che arrivano dal server.
+            // Adattiva, Test e Baseline: gli slider mostrano i valori che arrivano dal server.
             AttentionDataReader.Instance.OnStateUpdated += OnAdaptiveStateUpdated;
             mirroredProvider = mode;
         }
@@ -217,7 +226,7 @@ public class PlayerStateController : MonoBehaviour
         if (mode != previousMode)
         {
             string details = $"from={SessionManager.ConditionName(previousMode)}; to={SessionManager.ConditionName(mode)}";
-            if (mode == AttentionMode.Test && InterferenceScript.Instance != null && InterferenceScript.Instance.IsRunning)
+            if ((mode == AttentionMode.Test || mode == AttentionMode.Baseline) && InterferenceScript.Instance != null && InterferenceScript.Instance.IsRunning)
             {
                 details += $"; interferenceFile={InterferenceScript.Instance.FileName}; interferenceSeed={InterferenceScript.Instance.Seed}";
             }
@@ -235,7 +244,7 @@ public class PlayerStateController : MonoBehaviour
     
     void UnsubscribeDisplayMirror()
     {
-        if ((mirroredProvider == AttentionMode.Adaptive || mirroredProvider == AttentionMode.Test) && AttentionDataReader.Instance != null)
+        if (mirroredProvider.HasValue && mirroredProvider.Value != AttentionMode.Manual && AttentionDataReader.Instance != null)
         {
         AttentionDataReader.Instance.OnStateUpdated -= OnAdaptiveStateUpdated;
         }
@@ -252,6 +261,8 @@ public class PlayerStateController : MonoBehaviour
             manualSeconds = manualTotalSeconds,
             adaptiveSeconds= adaptiveTotalSeconds,
             testSeconds = testTotalSeconds,
+            baselineActivations = baselineActivations,
+            baselineSeconds = baselineTotalSeconds,
         };
         if (modeTrackingActive)
         {
@@ -261,6 +272,7 @@ public class PlayerStateController : MonoBehaviour
                 case AttentionMode.Manual: stats.manualSeconds += liveElapsed; break;
                 case AttentionMode.Adaptive: stats.adaptiveSeconds += liveElapsed; break;
                 case AttentionMode.Test: stats.testSeconds += liveElapsed; break;
+                case AttentionMode.Baseline: stats.baselineSeconds += liveElapsed; break;
             }
         }
         return stats;
@@ -273,6 +285,7 @@ public class PlayerStateController : MonoBehaviour
         {
             case AttentionMode.Manual: next = AttentionMode.Adaptive; break;
             case AttentionMode.Adaptive: next = AttentionMode.Test; break;
+            case AttentionMode.Test: next = AttentionMode.Baseline; break;
             default: next = AttentionMode.Manual; break;
         }
         SetMode(next);
@@ -286,7 +299,8 @@ public class PlayerStateController : MonoBehaviour
         {
             case AttentionMode.Manual: modeName = "Manuale"; break;
             case AttentionMode.Adaptive: modeName = "Adattiva"; break;
-            default: modeName = "Test (interferenza fissa)"; break;
+            case AttentionMode.Test: modeName = "Test (interferenza variabile)"; break;
+            default: modeName = "Baseline (interferenza fissa)"; break;
             
         }
         modeStatusText.text = $"Modalita': {modeName}\n(clic per cambiare)";
@@ -310,6 +324,15 @@ public class PlayerStateController : MonoBehaviour
     void ToggleChallengeType(){
 
         if (AdaptivePolicyManager.Instance == null) return;
+
+        // In Test e Baseline il profilo lo decide il file della sequenza: il pulsante non fa nulla
+        // (altrimenti il profilo cambierebbe per un istante e la sequenza lo rimetterebbe subito).
+        InterferenceScript script = InterferenceScript.Instance;
+        if (script != null && script.IsRunning && script.HasScriptedProfile)
+        {
+            Debug.Log("[Sfida] In " + (script.IsBaseline ? "Baseline" : "Test") + " il profilo e' deciso dal file della sequenza.");
+            return;
+        }
 
         AttentionProfile current = AdaptivePolicyManager.Instance.CurrentProfile;
         AttentionProfile next;
@@ -338,6 +361,8 @@ public class PlayerStateController : MonoBehaviour
         if (challengeStatusText == null || AdaptivePolicyManager.Instance == null) return;
         string suffix = (currentMode == AttentionMode.Adaptive)
             ? "(auto-adattamento attivo, clic per un cambio manuale temporaneo)"
+            : (currentMode == AttentionMode.Baseline)
+                ? "(Baseline: profilo e distrattori fissi, dal file baseline.csv)"
             : (currentMode == AttentionMode.Test && InterferenceScript.Instance != null && InterferenceScript.Instance.IsRunning)
                 ? "(Test: profilo e distrattori seguono la sequenza riproducibile)"
                 : "(clic per cambiare)";
@@ -555,7 +580,7 @@ public class PlayerStateController : MonoBehaviour
 
     void MarkOperatorEdit()
     {
-        if (currentMode == AttentionMode.Test) return; // in Test gli slider sono solo visualizzazione
+        if (currentMode == AttentionMode.Test || currentMode == AttentionMode.Baseline) return; // solo visualizzazione
         operatorEditPending = true;
         lastOperatorEditTime = Time.unscaledTime;
     }

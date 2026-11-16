@@ -1,0 +1,8 @@
+# Baseline: condizione non adattiva di riferimento (interferenza e profilo COSTANTI per tutta la sessione).
+# Una sola riga = valori fissi. Il seme rende identici per tutti gli istanti dei distrattori.
+# seed=20261115
+# Time_s = istante (una sola riga: vale per tutta la sessione)
+# Level  = livello di interferenza 0..1 (con Standard: DistractionIntensity = 0.5)
+# Profile = profilo fisso (Standard = configurazione neutra della traccia)
+Time_s,Level,Profile
+0,0.50,Standard

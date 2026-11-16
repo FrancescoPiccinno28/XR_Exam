@@ -348,11 +348,12 @@ public class ShotLogger : MonoBehaviour
                 sb.AppendLine("--- Utilizzo modalita' (dall'avvio dell'app) ---");
                 sb.AppendLine($"Modalita' Manuale: {modeStats.manualActivations} attivazioni, {modeStats.manualSeconds:F1} s totali");
                 sb.AppendLine($"Modalita' Adattiva: {modeStats.adaptiveActivations} attivazioni, {modeStats.adaptiveSeconds:F1} s totali");
-                sb.AppendLine($"Modalita' Test (interferenza riproducibile): {modeStats.testActivations} attivazioni, {modeStats.testSeconds:F1} s totali");
+                sb.AppendLine($"Modalita' Test (interferenza variabile): {modeStats.testActivations} attivazioni, {modeStats.testSeconds:F1} s totali");
+                sb.AppendLine($"Modalita' Baseline (interferenza fissa): {modeStats.baselineActivations} attivazioni, {modeStats.baselineSeconds:F1} s totali");
                 InterferenceScript script = InterferenceScript.Instance;
                 if (script != null && script.IsRunning)
                 {
-                    sb.AppendLine($"Test in corso: sequenza '{script.FileName}', seme {script.Seed}, t = {script.Elapsed:F1} s");
+                    sb.AppendLine($"{(script.IsBaseline ? "Baseline" : "Test")} in corso: sequenza '{script.FileName}', seme {script.Seed}, t = {script.Elapsed:F1} s");
                 }
                 sb.AppendLine($"Distrattori abilitati ora: {PlayerStateController.Instance.GetActiveDistractors()}");
                 sb.AppendLine();

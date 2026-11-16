@@ -73,7 +73,7 @@ public class GameModeSelector : MonoBehaviour
             "Scegli la modalita' di test");
 
         CreateLabel(panelRect, "ChallengeLabel", new Vector2(0f, 120f), new Vector2(560f, 30f), 18,
-            "Tipo di sfida (puo' essere cambiato anche dopo)");
+            "Tipo di sfida (in Test e Baseline lo decide il file della sequenza)");
 
 
         supportButtonBg = CreateSmallToggleButton(panelRect, "SupportButton", new Vector2(-190f, 65f),
@@ -93,8 +93,12 @@ public class GameModeSelector : MonoBehaviour
             () => StartGame(PlayerStateController.AttentionMode.Adaptive));
 
         CreateButton(panelRect, "TestSequenceButton", new Vector2(0f, -260f),
-            "Test (interferenza riproducibile)\n(attenzione dal server, distrattori da una sequenza fissa)",
+            "Test (interferenza variabile)\n(attenzione dal server, distrattori da una sequenza riproducibile)",
             () => StartGame(PlayerStateController.AttentionMode.Test));
+
+        CreateButton(panelRect, "BaselineButton", new Vector2(0f, -370f),
+            "Baseline (interferenza fissa)\n(attenzione dal server, distrattori e profilo costanti)",
+            () => StartGame(PlayerStateController.AttentionMode.Baseline));
 
     }
 

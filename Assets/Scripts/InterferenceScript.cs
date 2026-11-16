@@ -6,7 +6,13 @@ using UnityEngine;
 // =====================================================================================
 // InterferenceScript  -  sequenza di interferenza RIPRODUCIBILE (modalita' Test)
 // =====================================================================================
-// In modalita' Test:
+// Due file, uno per condizione (stesso formato):
+//   - Test (interferenza VARIABILE):  TestSequences/interferenza_test_01.csv - livello e profilo
+//     cambiano nel tempo, sempre allo stesso modo;
+//   - Baseline (interferenza FISSA):  TestSequences/baseline.csv - una sola riga, livello e
+//     profilo costanti per tutta la sessione (la "condizione non adattiva di riferimento" della
+//     traccia).
+// In entrambe:
 //   - lo stato dell'utente (focus, carico cognitivo, confidence) arriva dal SERVER, come in
 //     Adattiva (AttentionDataReader): viene misurato e registrato nei log;
 //   - i DISTRATTORI invece seguono questa sequenza scritta, identica a ogni esecuzione:
@@ -30,8 +36,11 @@ public class InterferenceScript : MonoBehaviour
 {
     public static InterferenceScript Instance { get; private set; }
 
-    [Header("Sequenza (in StreamingAssets)")]
-    public string scriptFileName = "TestSequences/interferenza_test_01.csv";
+    [Header("Sequenze (in StreamingAssets)")]
+    [Tooltip("Modalita' Test: interferenza variabile nel tempo.")]
+    public string testFileName = "TestSequences/interferenza_test_01.csv";
+    [Tooltip("Modalita' Baseline: interferenza e profilo costanti.")]
+    public string baselineFileName = "TestSequences/baseline.csv";
     [Tooltip("Seme usato se il file non contiene una riga '# seed=...'.")]
     public int defaultSeed = 12345;
     [Tooltip("true = alla fine della sequenza ricomincia da capo; false = resta sull'ultima riga.")]
@@ -44,6 +53,8 @@ public class InterferenceScript : MonoBehaviour
     [SerializeField] float elapsed;
     [SerializeField] float currentLevel;
     [SerializeField] string currentProfileName = "-";
+    [SerializeField] string scriptFileName = "";
+    [SerializeField] bool isBaseline;
 
     public bool IsRunning => running && loaded;
     public int Seed => seed;
@@ -53,6 +64,7 @@ public class InterferenceScript : MonoBehaviour
     public AttentionProfile CurrentScriptedProfile { get; private set; }
     public float Duration => rows.Count > 0 ? rows[rows.Count - 1].time : 0f;
     public string FileName => scriptFileName;
+    public bool IsBaseline => isBaseline;
 
     struct Row
     {
@@ -71,7 +83,6 @@ public class InterferenceScript : MonoBehaviour
             return;
         }
         Instance = this;
-        Load();
     }
 
     void OnDestroy()
@@ -79,16 +90,27 @@ public class InterferenceScript : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
-    public void StartScript()
+    // baseline = true -> baseline.csv (interferenza fissa); false -> sequenza di Test (variabile).
+    public void StartScript(bool baseline)
     {
-        if (!loaded) Load();
-        if (!loaded) return;
+        string file = baseline ? baselineFileName : testFileName;
+        isBaseline = baseline;
+        if (!loaded || file != scriptFileName)
+        {
+            scriptFileName = file;
+            Load();
+        }
+        if (!loaded)
+        {
+            running = false;
+            return;
+        }
 
         running = true;
         elapsed = 0f;
         Evaluate(0f);
         InterferenceClock.Restart(seed, true);
-        Debug.Log($"[InterferenceScript] Test avviato: sequenza '{scriptFileName}', seme {seed}, durata {Duration:F0} s{(loop ? " (in loop)" : "")}");
+        Debug.Log($"[InterferenceScript] {(baseline ? "Baseline" : "Test")} avviato: sequenza '{scriptFileName}', seme {seed}, durata {Duration:F0} s{(loop ? " (in loop)" : "")}");
     }
 
     public void StopScript()

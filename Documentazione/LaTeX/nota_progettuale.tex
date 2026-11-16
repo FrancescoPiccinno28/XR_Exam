@@ -1,0 +1,146 @@
+% =====================================================================
+% Adaptive Focus Trainer - Nota progettuale (massimo 3 pagine)
+% Progetto d'esame NEURAR, corso di Realta' Estesa (Prof. Lucio De Paolis)
+% Compilare con pdfLaTeX.
+% =====================================================================
+\documentclass[10pt,a4paper]{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\input{preambolo}
+
+\hypersetup{
+  pdftitle={Adaptive Focus Trainer - Nota progettuale},
+  pdfauthor={Francesco Piccinno},
+  pdfsubject={Progetto d'esame NEURAR - Realta' Estesa}
+}
+
+\begin{document}
+\begin{center}
+  {\LARGE\bfseries Adaptive Focus Trainer --- Nota progettuale}\\[0.7em]
+  {\large Francesco Piccinno}\\[0.3em]
+  {\small Progetto d'esame NEURAR --- Corso di Realtà Estesa, Prof.\ Lucio De Paolis --- 15 novembre 2026}
+\end{center}
+
+% =====================================================================
+\section{Obiettivo}
+Il progetto realizza in Unity un ambiente immersivo in cui l'utente esegue una serie di tiri con l'arco mentre la
+scena presenta distrattori controllati. Il contributo non è la simulazione del gesto sportivo, ma la catena
+\textbf{stato dell'utente $\rightarrow$ policy adattiva $\rightarrow$ parametri dell'output XR}: un indice di
+focalizzazione e carico cognitivo, oggi simulato, viene tradotto in un profilo operativo e quindi in modifiche in
+tempo reale della scena e dell'interfaccia. L'architettura è pensata perché la sorgente simulata possa essere
+sostituita da biosegnali o da eye tracking senza toccare i componenti grafici.
+
+% =====================================================================
+\section{Perché il tiro con l'arco}
+\begin{itemize}
+  \item \textbf{Fasi naturalmente distinte.} Il tiro ha una fase di preparazione (carica e mira, tenendo premuto il
+        grilletto) separata dall'esecuzione (rilascio) e dall'esito (impatto). È la struttura che la traccia chiede
+        di osservare, ed è nella preparazione che l'attenzione sul bersaglio conta di più: un tema studiato nella
+        psicologia dello sport per i gesti di precisione.
+  \item \textbf{Prestazione misurabile in modo oggettivo.} Ogni tentativo produce numeri continui e confrontabili:
+        tempo di preparazione, distanza dal centro, punteggio su dieci anelli e stabilità della mira prima del
+        rilascio. Da questi si ricavano accuratezza (vicinanza media al centro) e precisione (raggruppamento dei
+        colpi).
+  \item \textbf{Adatto alla VR e alla sperimentazione.} Il compito è statico (nessuna locomozione, quindi basso
+        rischio di cybersickness), breve e ripetibile molte volte nella stessa sessione, e lascia lo sfondo libero
+        per inserire distrattori controllabili attorno e dietro al bersaglio. Funziona sia con il controller (laser
+        del Quest Pro) sia da desktop.
+\end{itemize}
+
+% =====================================================================
+\section{Dal segnale ai parametri}
+Lo stato (focus, carico cognitivo, confidence, timestamp) arriva da una sorgente intercambiabile: gli slider
+dell'operatore oppure un client esterno che invia campioni JSON a un piccolo server HTTP integrato nell'app. Il
+client attuale è un simulatore Node.js, ma il contratto è documentato e indipendente da Unity: un modulo di stima
+reale deve solo rispettarlo. La policy combina lo stato in un unico indice,
+\[
+\text{attentionLevel} = \operatorname{clamp}_{[0,1]}\big(\text{focus} - 0.5\cdot\text{cognitiveLoad}\big)
+\times \text{confidence},
+\]
+che premia la concentrazione, penalizza il sovraccarico e viene ridotto quando la misura è poco affidabile: con
+una confidence bassa il sistema non sale di profilo sulla base di un dato incerto. Dall'indice e dal profilo la
+policy calcola un insieme di parametri di output; un dispatcher li pubblica e ogni componente della scena (sette
+distrattori, gli aiuti del profilo Support, gli effetti di post-processing) legge solo da lì. In questo modo
+policy, task e grafica restano separati, come richiesto.
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.55cm]
+  \node[stage, text width=3.05cm] (a) {\textbf{State Provider}\\ slider oppure\\ client esterno (JSON)};
+  \node[stage, text width=3.05cm, right=of a] (b) {\textbf{Policy Manager}\\ attentionLevel, profilo\\ isteresi + permanenza};
+  \node[stage, text width=3.05cm, right=of b] (c) {\textbf{Parameter Dispatcher}\\ parametri correnti\\ (AdaptiveOutput)};
+  \node[stage, text width=3.05cm, right=of c] (d) {\textbf{XR Output}\\ distrattori, aiuti,\\ post-processing};
+  \draw[flow] (a) -- (b);
+  \draw[flow] (b) -- (c);
+  \draw[flow] (c) -- (d);
+\end{tikzpicture}\\[2pt]
+{\footnotesize\itshape Il simulatore non tocca mai la grafica: produce uno stato standardizzato,
+interpretato dalla policy e tradotto in comandi dal dispatcher.}
+\end{center}
+
+% =====================================================================
+\section{Scelte di adattamento}
+I tre profili seguono un principio di \textbf{sfida commisurata all'attenzione}: quando l'utente è distratto il
+sistema lo aiuta a ritrovare il focus, quando è concentrato aumenta l'interferenza perché l'allenamento resti
+impegnativo.
+
+\medskip\noindent\begin{tabularx}{\textwidth}{P{1.9cm} P{2.6cm} L}
+\toprule
+\textbf{Profilo} & \textbf{Quando} & \textbf{Cosa cambia nella scena} \\
+Support & attentionLevel basso & Distrattori ridotti (moltiplicatore 0.4), nessuna notifica, sfondo che torna al
+colore di base; vignettatura che attenua la periferia; bersaglio evidenziato da un contorno pulsante, mirino
+ingrandito che cambia colore in base al punteggio previsto, traiettoria prevista con freccia di correzione verso il
+centro. \\ \addlinespace[0.3em]
+Standard & valori intermedi & Configurazione neutra: distrattori a intensità piena (1.0), fino a due notifiche,
+sfondo a gradiente continuo, mirino normale. \\ \addlinespace[0.3em]
+Challenge & attentionLevel alto & Interferenza aumentata (1.6), fino a cinque notifiche più frequenti, cambi netti
+dello sfondo, suoni di allarme e doppi, mirino ridotto, nessun aiuto. \\ \bottomrule
+\end{tabularx}
+
+\medskip
+I parametri coprono quasi tutte le voci proposte dalla traccia: salienza del bersaglio, attenuazione della
+periferia, quantità e persistenza degli overlay, evidenza del reticolo, intensità e frequenza dei distrattori, cue
+visivi di orientamento; l'audio spaziale è un'estensione. Oltre al cambio discreto di profilo, l'intensità dei
+distrattori varia in modo \textbf{continuo} con l'indice all'interno di ciascun profilo, così l'adattamento è
+graduale e non solo a scatti. I distrattori sono di natura diversa (periferici, luminosi, in movimento, sonori, sul
+bersaglio stesso, sull'interfaccia) per sollecitare canali attentivi differenti, e ognuno può essere escluso
+dall'operatore.
+
+% =====================================================================
+\section{Stabilizzazione}
+Uno stato che oscilla vicino a una soglia non deve far saltare continuamente il profilo. La policy usa
+un'\textbf{isteresi a doppia soglia} (Support $\rightarrow$ Standard a 0.35, ritorno a 0.25; Standard
+$\rightarrow$ Challenge a 0.65, ritorno a 0.55) e un \textbf{tempo minimo di permanenza} di 3~s tra due cambi
+automatici. Durante lo sviluppo è emerso che questo non basta se il segnale stesso è troppo rumoroso: con il passo
+iniziale del random walk la media su 2~s oscillava più della distanza tra le soglie. Il passo è stato quindi
+ridotto (0.015 per focus e carico, 0.006 per la confidence ogni 100~ms): la stabilizzazione va tarata insieme alle
+caratteristiche della sorgente, non scelta a priori. Per le dimostrazioni l'operatore può comunque forzare i
+valori; il simulatore riparte da quel punto invece di tornare bruscamente al suo stato precedente.
+
+% =====================================================================
+\section{Condizioni sperimentali}
+La schermata iniziale offre quattro condizioni, con ruoli distinti.
+\begin{itemize}
+  \item \textbf{Baseline} --- condizione non adattiva di riferimento: profilo Standard e intensità costanti per
+        tutta la sessione, letti da un file. È il termine di confronto con l'Adattiva: stesso compito, stessi
+        distrattori, nessun adattamento.
+  \item \textbf{Adattiva} --- lo stato arriva dalla sorgente esterna e il profilo si adatta da solo con la
+        stabilizzazione descritta.
+  \item \textbf{Test} --- interferenza variabile nel tempo ma identica per tutti: un file definisce livello e
+        profilo istante per istante e un seme fissa le scelte casuali dei distrattori (posizioni, durate, suoni).
+        È un test \emph{per la persona}: lo stimolo è fisso e se ne osservano prestazione e stato misurato.
+  \item \textbf{Manuale} --- l'operatore imposta lo stato con gli slider: serve a dimostrare e collaudare il
+        mapping.
+\end{itemize}
+In Baseline, Test e Adattiva lo stato viene sempre misurato e registrato, anche quando non guida la scena. Ogni
+tentativo, evento (cambi di condizione e di profilo, distrattori accesi o spenti, forzature, interruzioni dei dati)
+e transizione di profilo finisce in file CSV per sessione, organizzati per partecipante, insieme a una copia della
+configurazione adottata: i dati sono pronti per confrontare Baseline e Adattiva.
+
+% =====================================================================
+\section{Limiti e sviluppi}
+L'indice di attenzione è simulato: in Test e Baseline i valori registrati non hanno ancora relazione con i
+distrattori. Lo sviluppo più naturale è usare l'eye tracking del Quest Pro come prima sorgente reale (tempo di
+fissazione e stabilità dello sguardo sul bersaglio come stima del focus), collegandolo attraverso lo stesso
+contratto. Restano da rendere più esplicite le fasi del tentativo con un'indicazione visiva e da introdurre priorità
+nella policy, ad esempio passare subito a Support in caso di carico cognitivo molto alto.
+
+\end{document}

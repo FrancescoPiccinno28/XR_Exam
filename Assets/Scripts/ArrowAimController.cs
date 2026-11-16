@@ -98,15 +98,17 @@ public class ArrowAimController : MonoBehaviour
     public bool showArrowTrail = true;
 
     [Header("Debug visivo (segni piatti sulla superficie del bersaglio)")]
+    // Strumenti di taratura: spenti di default per le sessioni e la build, ma lasciati nel
+    // codice per poterli riaccendere (dall'Inspector o, per il pannello, con X / T).
     [Tooltip("Disco ROSSO: il punto mirato (dove il laser tocca il bersaglio).")]
-    public bool showAimMarker = true;
+    public bool showAimMarker = false;
     [Tooltip("Disco BLU: dove arrivera' la freccia se la rilasci ADESSO (con la gravita' e la carica attuale).")]
-    public bool showPredictedImpactMarker = true;
+    public bool showPredictedImpactMarker = false;
     [Tooltip("Dischi GIALLI: dove sono arrivate davvero le ultime frecce.")]
-    public bool showImpactMarkers = true;
+    public bool showImpactMarkers = false;
     [Range(0.01f, 0.2f)] public float markerSize = 0.06f;
     [Tooltip("Mostra il pannello di taratura (tasto X del controller sinistro, o T da tastiera, per mostrarlo/nasconderlo).")]
-    public bool showTuningPanel = true;
+    public bool showTuningPanel = false;
 
     [Header("Solo desktop")]
     public bool autoCreateReticle = true;

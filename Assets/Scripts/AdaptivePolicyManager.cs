@@ -97,7 +97,8 @@ public class AdaptivePolicyManager : MonoBehaviour
         }
     }
 
-    // Motivo dell'ultimo cambio di profilo ("operatore", "auto-adattamento", "sequenza di test"):
+    // Motivo dell'ultimo cambio di profilo ("operatore", "auto-adattamento", "sequenza di test",
+    // "baseline"):
     // letto da chi ascolta OnProfileChanged (log degli eventi e delle transizioni).
     public string LastProfileChangeReason { get; private set; } = "";
 
@@ -147,24 +148,29 @@ public class AdaptivePolicyManager : MonoBehaviour
         PublishOutput();
     }
 
-    // Modalita' Test: la sequenza di interferenza cambia nel tempo anche se il server non manda
-    // nulla, quindi l'output va ricalcolato con regolarita' (20 volte al secondo).
+    // Modalita' Test e Baseline: la sequenza di interferenza cambia nel tempo anche se il server
+    // non manda nulla, quindi l'output va ricalcolato con regolarita' (20 volte al secondo).
     void Update()
     {
         InterferenceScript script = InterferenceScript.Instance;
         if (script == null || !script.IsRunning) return;
 
-        if (script.HasScriptedProfile && script.CurrentScriptedProfile != CurrentProfile)
-        {
-            ChangeProfile(script.CurrentScriptedProfile, "sequenza di test");
-            Debug.Log($"[AdaptivePolicyManager] Cambio profilo (sequenza di test, t={script.Elapsed:F1}s) -> {CurrentProfile}");
-        }
+        ApplyScriptedProfile(script);
 
         if (Time.time >= nextScriptedPublishTime)
         {
             nextScriptedPublishTime = Time.time + 0.05f;
             PublishOutput();
         }
+    }
+
+    // Test e Baseline: il profilo e' quello scritto nel file della sequenza.
+    void ApplyScriptedProfile(InterferenceScript script)
+    {
+        if (!script.HasScriptedProfile || script.CurrentScriptedProfile == CurrentProfile) return;
+        string reason = script.IsBaseline ? "baseline" : "sequenza di test";
+        ChangeProfile(script.CurrentScriptedProfile, reason);
+        Debug.Log($"[AdaptivePolicyManager] Cambio profilo ({reason}, t={script.Elapsed:F1}s) -> {CurrentProfile}");
     }
 
     void PublishOutput()
@@ -175,6 +181,7 @@ public class AdaptivePolicyManager : MonoBehaviour
         // scritto nella sequenza riproducibile.
         InterferenceScript script = InterferenceScript.Instance;
         bool scripted = script != null && script.IsRunning;
+        if (scripted) ApplyScriptedProfile(script); // il profilo del file vale gia' dal primo output
         float driveLevel = scripted ? script.CurrentLevel : attentionLevel;
 
         float distractionMultiplier = GetDistractionMultiplier(CurrentProfile);
