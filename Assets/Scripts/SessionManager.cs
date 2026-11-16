@@ -507,6 +507,9 @@ public class SessionManager : MonoBehaviour
     {
         if (endCanvasGO != null) return;
 
+        // Il messaggio di fine sessione deve restare leggibile: niente sfocatura finche' e' visibile.
+        if (ParameterDispatcher.Instance != null) ParameterDispatcher.Instance.BlurSuspended = true;
+
         string message = $"SESSIONE COMPLETATA\n\n{shotsLogged} tiri  -  punteggio {totalScore}\n\n" +
                          "<size=28>I dati sono stati salvati. Grazie!</size>";
 
@@ -611,6 +614,7 @@ public class SessionManager : MonoBehaviour
         if (vrEndCanvasGO != null) Destroy(vrEndCanvasGO);
         endCanvasGO = null;
         vrEndCanvasGO = null;
+        if (ParameterDispatcher.Instance != null) ParameterDispatcher.Instance.BlurSuspended = false;
 
         ended = false;
         shotsFired = 0;

@@ -40,6 +40,26 @@ public class ParameterDispatcher : MonoBehaviour
         set { if (focusVolume != null) focusVolume.enabled = value; }
     }
 
+    // Sospende la sfocatura senza toccare policy e log (CurrentBlurWeight resta il valore
+    // deciso dalla policy). Usato da SessionManager mentre e' visibile il pannello di fine
+    // sessione: il Canvas World Space e' trasparente e non scrive la profondita', quindi il
+    // Depth of Field lo sfocherebbe insieme alla scena che sta dietro.
+    public bool BlurSuspended
+    {
+        get { return blurSuspended; }
+        set
+        {
+            blurSuspended = value;
+            ApplyBlurWeight();
+        }
+    }
+    bool blurSuspended;
+
+    void ApplyBlurWeight()
+    {
+        if (focusVolume != null) focusVolume.weight = blurSuspended ? 0f : CurrentBlurWeight;
+    }
+
     public bool VignetteEnabled
     {
         get { return peripheralVolume == null || peripheralVolume.enabled; }
@@ -88,10 +108,7 @@ public class ParameterDispatcher : MonoBehaviour
         CurrentReticleScale = Mathf.Max(0f, output.reticleScale);
         CurrentTrajectoryGuide = Mathf.Clamp01(output.trajectoryGuide);
 
-        if (focusVolume != null)
-        {
-            focusVolume.weight = CurrentBlurWeight;
-        }
+        ApplyBlurWeight();
         if(vignette != null)
         {
             vignette.intensity.value = CurrentPeripheralAttenuation;
