@@ -6,13 +6,11 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
 // =====================================================================================
-// ArrowAimController  -  "dove punto, arriva la freccia"
+// ArrowAimController  
 // =====================================================================================
-// Unico responsabile della direzione di lancio della freccia, sia nel visore sia da
-// desktop. (Prima si chiamava DesktopAimSimulator: e' lo stesso componente nella scena,
-// rinominato perche' ora gestisce entrambe le modalita'.)
+
 //
-// IDEA DI FONDO (identica per visore e desktop):
+// 
 //   1. Si prende il RAGGIO DI MIRA:
 //        - visore:  il laser del Near-Far Interactor destro, esattamente come viene
 //                   disegnato (origine "stabilizzata" curveOrigin, vedi sotto);
@@ -22,21 +20,8 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 //      il laser si ferma).
 //   3. ArrowSpawnPoint viene orientato DALLA SUA POSIZIONE VERSO IL PUNTO MIRATO.
 //
-// Il punto 3 e' cio' che rende la mira esatta: non importa dove si trovi ArrowSpawnPoint
-// rispetto al laser (pochi centimetri, mezzo metro...), la freccia parte comunque lungo
-// la retta che passa per il punto mirato. Senza gravita' lo colpisce esattamente; con la
-// gravita' scende di una quantita' che dipende solo da distanza e velocita' (il punto blu
-// mostra in anticipo dove arrivera').
 //
-// PERCHE' IL LASER "STABILIZZATO": XR Interaction Toolkit non disegna il laser dal
-// controller grezzo, ma da un'ancora che segue il controller con uno smorzamento di
-// posizione/angolo (riduce il tremolio della mano). Se la freccia seguisse il controller
-// grezzo e il laser quello stabilizzato, punterebbero in direzioni diverse. Usando
-// curveOrigin la freccia segue esattamente il laser che vedi.
-//
-// Tutti i parametri sono regolabili dal vivo: nell'Inspector (Play mode) oppure dal
-// pannello di taratura nel visore (AimTuningPanel). I segni colorati sul bersaglio li
-// disegna AimDebugVisuals.
+
 // =====================================================================================
 [DefaultExecutionOrder(100)] // gira dopo XR Interaction Toolkit: usa le pose gia' aggiornate del frame
 public class ArrowAimController : MonoBehaviour
