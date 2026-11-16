@@ -17,7 +17,8 @@ using UnityEngine;
 //     "notes": "prima prova"
 //   }
 //
-//   participantId   codice del partecipante: ogni riga dei log, e la cartella
+//   participantId   codice del partecipante, nella forma P<numero> (es. P01; la schermata
+//                   iniziale non fa partire la sessione con un formato diverso): ogni riga dei log, e la cartella
 //                   Logs/Sessions/<participantId>/ che raccoglie tutte le sue sessioni
 //   sessionId       codice della sessione; vuoto = numerazione automatica (Session1, Session2, ...
 //                   per quel partecipante). Se indicato, la cartella si chiama Session_<sessionId>
@@ -74,6 +75,14 @@ public class SessionConfig
 
         config.Normalize();
         return config;
+    }
+
+    // Formato obbligatorio dell'ID partecipante: P seguito da un numero (P1, P01, P123).
+    // Le minuscole sono accettate e convertite (p01 -> P01).
+    public static bool IsValidParticipantId(string id)
+    {
+        return !string.IsNullOrEmpty(id) &&
+               System.Text.RegularExpressions.Regex.IsMatch(id.Trim(), "^[Pp][0-9]+$");
     }
 
     // Valori puliti: ID senza spazi ai bordi, partecipante mai vuoto.

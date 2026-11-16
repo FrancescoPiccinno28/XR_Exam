@@ -47,6 +47,12 @@ public class GameModeSelector : MonoBehaviour
         }
     }
 
+    static readonly Color CardColor = new Color(0.13f, 0.14f, 0.17f, 1f);
+    static readonly Color DividerColor = new Color(1f, 1f, 1f, 0.15f);
+    static readonly Color AccentColor = new Color(0.55f, 0.75f, 1f);
+    static readonly Color MutedTextColor = new Color(0.72f, 0.74f, 0.78f);
+    static readonly Color ErrorColor = new Color(1f, 0.45f, 0.4f);
+
     static readonly Color SelectedColor = new Color(0.2f, 0.75f, 0.35f, 0.95f);
     static readonly Color UnselectedColor = new Color(0.3f, 0.3f, 0.3f, 0.85f);
 
@@ -94,70 +100,79 @@ public class GameModeSelector : MonoBehaviour
         overlayRect.anchorMax = Vector2.one;
         overlayRect.sizeDelta = Vector2.zero;
         Image overlayImage= overlay.AddComponent<Image>();
-        overlayImage.color = new Color(0f,0f,0f,0.85f);
+        overlayImage.color = new Color(0f,0f,0f,0.93f);
 
-        GameObject panel= new GameObject("Panel", typeof(RectTransform));
-        panel.transform.SetParent(menuCanvasGO.transform, false);
-        RectTransform panelRect= panel.GetComponent<RectTransform>();
-        panelRect.anchorMin = new Vector2(0.5f, 0.5f);
-        panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRect.pivot = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(600f, 580f);
-        panelRect.anchoredPosition = new Vector2(250f, 0f); // a destra: a sinistra i dati di sessione
+        // Una sola scheda centrata, con due colonne: a sinistra i dati della sessione, a destra
+        // sfida e modalita'. E' larga 1140 px (su 1920 di riferimento), quindi resta lontana dal
+        // pannello dei distrattori, che sta sul bordo sinistro dello schermo.
+        GameObject card = new GameObject("MenuCard", typeof(RectTransform));
+        card.transform.SetParent(menuCanvasGO.transform, false);
+        RectTransform cardRect = card.GetComponent<RectTransform>();
+        cardRect.anchorMin = cardRect.anchorMax = cardRect.pivot = new Vector2(0.5f, 0.5f);
+        cardRect.sizeDelta = new Vector2(1140f, 800f);
+        cardRect.anchoredPosition = Vector2.zero;
+        card.AddComponent<Image>().color = CardColor;
 
-        BuildSessionPanel();
+        Text header = CreateLabel(cardRect, "Header", new Vector2(0f, 355f), new Vector2(1080f, 50f), 30,
+            "Adaptive Focus Trainer  -  nuova sessione");
+        header.fontStyle = FontStyle.Bold;
+        Text subHeader = CreateLabel(cardRect, "SubHeader", new Vector2(0f, 318f), new Vector2(1080f, 26f), 16,
+            "Schermata dell'operatore (non visibile nel visore)");
+        subHeader.color = MutedTextColor;
 
-        CreateLabel(panelRect, "Title", new Vector2(0f, 190f), new Vector2(560f, 60f), 30,
-            "Scegli la modalita' di test");
+        CreateRect(cardRect, "HeaderLine", new Vector2(0f, 295f), new Vector2(1080f, 2f), DividerColor);
+        CreateRect(cardRect, "ColumnDivider", new Vector2(0f, -55f), new Vector2(2f, 650f), DividerColor);
 
-        CreateLabel(panelRect, "ChallengeLabel", new Vector2(0f, 120f), new Vector2(560f, 30f), 18,
+        RectTransform left = CreateColumn(cardRect, "SessionColumn", -285f);
+        RectTransform right = CreateColumn(cardRect, "ModeColumn", 285f);
+
+        BuildSessionPanel(left);
+
+        CreateSectionTitle(right, "2.  Tipo di sfida e modalita'");
+
+        Text challengeLabel = CreateLabel(right, "ChallengeLabel", new Vector2(0f, 200f), new Vector2(480f, 26f), 17,
             "Tipo di sfida (in Test e Baseline lo decide il file della sequenza)");
+        challengeLabel.color = MutedTextColor;
 
-
-        supportButtonBg = CreateSmallToggleButton(panelRect, "SupportButton", new Vector2(-190f, 65f),
+        supportButtonBg = CreateSmallToggleButton(right, "SupportButton", new Vector2(-165f, 150f),
             "Support", () => SelectChallengeType(AttentionProfile.Support));
-        standardButtonBg = CreateSmallToggleButton(panelRect, "StandardButton", new Vector2(0f, 65f),
+        standardButtonBg = CreateSmallToggleButton(right, "StandardButton", new Vector2(0f, 150f),
             "Standard", () => SelectChallengeType(AttentionProfile.Standard));
-        challengeButtonBg = CreateSmallToggleButton(panelRect, "ChallengeButton", new Vector2(190f, 65f),
+        challengeButtonBg = CreateSmallToggleButton(right, "ChallengeButton", new Vector2(165f, 150f),
             "Challenge", () => SelectChallengeType(AttentionProfile.Challenge));
         UpdateChallengeButtonHighlight();
 
-        CreateButton(panelRect, "ManualButton", new Vector2(0f, -40f),
+        CreateButton(right, "ManualButton", new Vector2(0f, 45f),
             "Modalita' Manuale\n(focus/carico cognitivo con gli slider)",
             () => StartGame(PlayerStateController.AttentionMode.Manual));
 
-        CreateButton(panelRect, "AdaptiveButton", new Vector2(0f, -150f),
+        CreateButton(right, "AdaptiveButton", new Vector2(0f, -50f),
             "Modalita' Adattiva\n(focus/carico cognitivo generati automaticamente)",
             () => StartGame(PlayerStateController.AttentionMode.Adaptive));
 
-        CreateButton(panelRect, "TestSequenceButton", new Vector2(0f, -260f),
+        CreateButton(right, "TestSequenceButton", new Vector2(0f, -145f),
             "Test (interferenza variabile)\n(attenzione dal server, distrattori da una sequenza riproducibile)",
             () => StartGame(PlayerStateController.AttentionMode.Test));
 
-        CreateButton(panelRect, "BaselineButton", new Vector2(0f, -370f),
+        CreateButton(right, "BaselineButton", new Vector2(0f, -240f),
             "Baseline (interferenza fissa)\n(attenzione dal server, distrattori e profilo costanti)",
             () => StartGame(PlayerStateController.AttentionMode.Baseline));
+
+        Text startHint = CreateLabel(right, "StartHint", new Vector2(0f, -310f), new Vector2(480f, 26f), 15,
+            "Premendo una modalita' la sessione inizia e partono i log.");
+        startHint.color = MutedTextColor;
 
     }
 
     // ---------------- Dati della sessione ----------------
 
-    void BuildSessionPanel()
+    // Le coordinate delle colonne sono relative al loro centro (colonna alta 800, centrata nella scheda).
+    void BuildSessionPanel(RectTransform column)
     {
         participantField = sessionIdField = shotsField = notesField = null;
         sessionErrorText = null;
 
-        GameObject panel = new GameObject("SessionDataPanel", typeof(RectTransform));
-        panel.transform.SetParent(menuCanvasGO.transform, false);
-        RectTransform rect = panel.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(460f, 620f);
-        rect.anchoredPosition = new Vector2(-470f, -95f);
-        panel.AddComponent<Image>().color = new Color(0.16f, 0.16f, 0.18f, 0.95f);
-
-        CreateLabel(rect, "SessionTitle", new Vector2(0f, 270f), new Vector2(420f, 40f), 26, "Dati della sessione");
+        CreateSectionTitle(column, "1.  Dati della sessione");
 
         SessionManager session = SessionManager.Instance;
         SessionConfig config = session != null && session.Config != null ? session.Config : SessionConfig.Load();
@@ -166,43 +181,92 @@ public class GameModeSelector : MonoBehaviour
         {
             // Sessioni successive della stessa esecuzione: solo riepilogo.
             string shots = config.HasShotLimit ? config.shotsPerSession.ToString(CultureInfo.InvariantCulture) : "nessun limite";
-            Text summary = CreateLabel(rect, "SessionSummary", new Vector2(0f, 40f), new Vector2(400f, 360f), 20,
-                $"ID partecipante:  {config.participantId}\n\n" +
-                $"ID sessione:  {(string.IsNullOrEmpty(config.sessionId) ? "automatico" : config.sessionId)}\n\n" +
-                $"Tiri per sessione:  {shots}\n\n" +
-                $"Note:  {(string.IsNullOrEmpty(config.notes) ? "-" : config.notes)}");
-            summary.alignment = TextAnchor.UpperLeft;
-            Text hint = CreateLabel(rect, "SessionHint", new Vector2(0f, -250f), new Vector2(420f, 70f), 16,
-                "Impostati all'avvio dell'applicazione e validi per tutte le sessioni di questa esecuzione. " +
-                "Per cambiarli chiudi e riavvia l'applicazione.");
-            hint.color = new Color(0.8f, 0.8f, 0.8f);
+            CreateSummaryRow(column, 195f, "ID partecipante", config.participantId);
+            CreateSummaryRow(column, 145f, "ID sessione", string.IsNullOrEmpty(config.sessionId) ? "automatico" : config.sessionId);
+            CreateSummaryRow(column, 95f, "Tiri per sessione", shots);
+            CreateSummaryRow(column, 45f, "Note", string.IsNullOrEmpty(config.notes) ? "-" : config.notes);
+
+            Text hint = CreateLabel(column, "SessionHint", new Vector2(0f, -60f), new Vector2(460f, 70f), 16,
+                "Impostati all'avvio dell'applicazione e validi per tutte le sessioni di questa " +
+                "esecuzione. Per cambiarli chiudi e riavvia l'applicazione.");
+            hint.color = MutedTextColor;
             return;
         }
 
-        CreateFieldLabel(rect, new Vector2(0f, 215f), "ID partecipante (obbligatorio)");
-        participantField = CreateInputField(rect, "ParticipantId", new Vector2(0f, 178f), 44f,
-            config.participantId, "es. P01", InputField.ContentType.Standard, false, 40);
+        CreateFieldLabel(column, new Vector2(0f, 200f), "ID partecipante  (P seguito da un numero, es. P01)");
+        participantField = CreateInputField(column, "ParticipantId", new Vector2(0f, 163f), 44f,
+            config.participantId, "P01", InputField.ContentType.Standard, false, 12);
+        // Mentre si scrive: solo "P" in prima posizione, poi solo cifre.
+        participantField.onValidateInput = (text, index, c) =>
+            index == 0 ? (c == 'P' || c == 'p' ? 'P' : '\0') : (char.IsDigit(c) ? c : '\0');
 
-        CreateFieldLabel(rect, new Vector2(0f, 125f), "ID sessione (vuoto = numerazione automatica)");
-        sessionIdField = CreateInputField(rect, "SessionId", new Vector2(0f, 88f), 44f,
+        CreateFieldLabel(column, new Vector2(0f, 112f), "ID sessione  (vuoto = numerazione automatica)");
+        sessionIdField = CreateInputField(column, "SessionId", new Vector2(0f, 75f), 44f,
             config.sessionId, "automatico (Session1, Session2, ...)", InputField.ContentType.Standard, false, 40);
 
-        CreateFieldLabel(rect, new Vector2(0f, 35f), "Tiri per sessione (0 o vuoto = nessun limite)");
-        shotsField = CreateInputField(rect, "ShotsPerSession", new Vector2(0f, -2f), 44f,
+        CreateFieldLabel(column, new Vector2(0f, 24f), "Tiri per sessione  (0 o vuoto = nessun limite)");
+        shotsField = CreateInputField(column, "ShotsPerSession", new Vector2(0f, -13f), 44f,
             config.HasShotLimit ? config.shotsPerSession.ToString(CultureInfo.InvariantCulture) : "",
             "nessun limite", InputField.ContentType.IntegerNumber, false, 5);
 
-        CreateFieldLabel(rect, new Vector2(0f, -55f), "Note (facoltative)");
-        notesField = CreateInputField(rect, "Notes", new Vector2(0f, -125f), 110f,
+        CreateFieldLabel(column, new Vector2(0f, -64f), "Note  (facoltative)");
+        notesField = CreateInputField(column, "Notes", new Vector2(0f, -135f), 110f,
             config.notes, "testo libero, copiato nel SessionInfo.json", InputField.ContentType.Standard, true, 500);
 
-        Text info = CreateLabel(rect, "SessionInfo", new Vector2(0f, -220f), new Vector2(420f, 50f), 15,
-            "Salvati in SessionConfig.json quando scegli la modalita'. Valgono per tutte le sessioni " +
-            "di questa esecuzione.");
-        info.color = new Color(0.8f, 0.8f, 0.8f);
+        Text info = CreateLabel(column, "SessionInfo", new Vector2(0f, -225f), new Vector2(460f, 44f), 15,
+            "Salvati in SessionConfig.json quando scegli la modalita'. Valgono per tutte le " +
+            "sessioni di questa esecuzione.");
+        info.color = MutedTextColor;
 
-        sessionErrorText = CreateLabel(rect, "SessionError", new Vector2(0f, -275f), new Vector2(420f, 50f), 17, "");
-        sessionErrorText.color = new Color(1f, 0.45f, 0.4f);
+        sessionErrorText = CreateLabel(column, "SessionError", new Vector2(0f, -285f), new Vector2(460f, 50f), 17, "");
+        sessionErrorText.color = ErrorColor;
+        sessionErrorText.fontStyle = FontStyle.Bold;
+    }
+
+    // ---------------- Elementi grafici di supporto ----------------
+
+    RectTransform CreateColumn(RectTransform card, string name, float x)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(card, false);
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(520f, 800f);
+        rect.anchoredPosition = new Vector2(x, 0f);
+        return rect;
+    }
+
+    void CreateSectionTitle(RectTransform column, string text)
+    {
+        Text title = CreateLabel(column, "SectionTitle", new Vector2(0f, 255f), new Vector2(440f, 34f), 22, text);
+        title.fontStyle = FontStyle.Bold;
+        title.alignment = TextAnchor.MiddleLeft;
+        title.color = AccentColor;
+    }
+
+    void CreateSummaryRow(RectTransform column, float y, string label, string value)
+    {
+        Text l = CreateLabel(column, "SummaryLabel", new Vector2(-120f, y), new Vector2(220f, 40f), 18, label);
+        l.alignment = TextAnchor.MiddleLeft;
+        l.color = MutedTextColor;
+        Text v = CreateLabel(column, "SummaryValue", new Vector2(110f, y), new Vector2(240f, 40f), 19, value);
+        v.alignment = TextAnchor.MiddleLeft;
+        v.fontStyle = FontStyle.Bold;
+        v.horizontalOverflow = HorizontalWrapMode.Wrap;
+        v.verticalOverflow = VerticalWrapMode.Truncate;
+    }
+
+    void CreateRect(Transform parent, string name, Vector2 anchoredPos, Vector2 size, Color color)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = anchoredPos;
+        rect.sizeDelta = size;
+        Image image = go.AddComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
     }
 
     // Legge i campi: se validi li passa a SessionManager (che li salva su file) e restituisce true.
@@ -213,9 +277,16 @@ public class GameModeSelector : MonoBehaviour
         string participant = participantField.text.Trim();
         if (participant.Length == 0)
         {
-            ShowSessionError("Inserisci l'ID del partecipante.");
+            ShowSessionError("Inserisci l'ID del partecipante (es. P01).");
             return false;
         }
+        if (!SessionConfig.IsValidParticipantId(participant))
+        {
+            ShowSessionError("ID partecipante non valido: deve essere P seguito da un numero (es. P01). " +
+                             "La sessione non parte finche' non e' corretto.");
+            return false;
+        }
+        participant = participant.ToUpperInvariant();
 
         int shots = -1;
         string shotsText = shotsField.text.Trim();
@@ -244,8 +315,9 @@ public class GameModeSelector : MonoBehaviour
 
     void CreateFieldLabel(Transform parent, Vector2 anchoredPos, string text)
     {
-        Text label = CreateLabel(parent, "Label", anchoredPos, new Vector2(400f, 26f), 17, text);
+        Text label = CreateLabel(parent, "Label", anchoredPos, new Vector2(440f, 26f), 17, text);
         label.alignment = TextAnchor.MiddleLeft;
+        label.color = new Color(0.9f, 0.9f, 0.92f);
     }
 
     InputField CreateInputField(Transform parent, string name, Vector2 anchoredPos, float height, string value,
@@ -258,7 +330,7 @@ public class GameModeSelector : MonoBehaviour
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.anchoredPosition = anchoredPos;
-        rect.sizeDelta = new Vector2(400f, height);
+        rect.sizeDelta = new Vector2(440f, height);
 
         Image bg = go.AddComponent<Image>();
         bg.color = new Color(0.95f, 0.95f, 0.95f, 1f);
@@ -412,7 +484,7 @@ public class GameModeSelector : MonoBehaviour
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.anchoredPosition = anchoredPos;
-        rect.sizeDelta = new Vector2(170f, 55f);
+        rect.sizeDelta = new Vector2(150f, 50f);
 
         Image bg = go.AddComponent<Image>();
         bg.color = UnselectedColor;
