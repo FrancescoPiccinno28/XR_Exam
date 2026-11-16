@@ -69,7 +69,7 @@ public class AimTuningPanel : MonoBehaviour
     {
         if (aim == null || canvasGO == null) return;
 
-        if (toggleAction != null && toggleAction.WasPressedThisFrame())
+        if (toggleAction != null && toggleAction.WasPressedThisFrame() && !GameModeSelector.IsTypingInField)
         {
             aim.showTuningPanel = !aim.showTuningPanel;
         }

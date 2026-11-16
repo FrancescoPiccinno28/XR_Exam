@@ -127,7 +127,7 @@ XR_Exam/
 |   |       |-- interferenza_test_01.csv   interferenza variabile (modalita' Test)
 |   |       |-- baseline.csv               interferenza costante (modalita' Baseline)
 |   |       `-- sequenza_test_01.csv       sequenza di stato (non usata dalle modalita' attuali)
-|   |-- Environment/Stadium/Materials/     materiali degli spalti
+|   |-- Environment/Stadium/Materials/     materiale base degli spalti
 |   `-- Material/, Prefabs/Arrow.prefab    materiali di scena e freccia
 |-- ExternalAttentionClient/               client Node.js e contratto dei dati
 |   |-- simulator.js, package.json
@@ -151,8 +151,6 @@ XR_Exam/
 % =====================================================================
 \subsection{Avvio rapido}
 \begin{enumerate}
-  \item \textbf{Configurare la sessione} in \path{StreamingAssets/SessionConfig.json} (codice partecipante,
-        numero di tiri; sezione~\ref{sec:sessionconfig}).
   \item \textbf{Avviare il client dei dati di attenzione} (necessario in Adattiva, Test e Baseline; non in Manuale):
 \begin{lstlisting}
 cd ExternalAttentionClient
@@ -161,7 +159,10 @@ node simulator.js
 #          --source=simulatore-01  --max-step=0.015  --max-confidence-step=0.006
 \end{lstlisting}
   \item \textbf{Avviare l'app} (Play nell'Editor oppure l'eseguibile della build).
-  \item Nella schermata iniziale scegliere il \textbf{tipo di sfida} (usato solo in Manuale e Adattiva) e la
+  \item Nella schermata iniziale sul monitor, a sinistra, inserire i \textbf{dati della sessione} (ID partecipante,
+        ID sessione, numero di tiri, note; sezione~\ref{sec:sessionconfig}). Si inseriscono solo al primo avvio e
+        valgono per tutte le sessioni di quell'esecuzione.
+  \item A destra scegliere il \textbf{tipo di sfida} (usato solo in Manuale e Adattiva) e la
         \textbf{condizione}: da questo momento inizia la sessione e vengono creati i file di log.
   \item \textbf{Tirare}. Se \code{shotsPerSession} è positivo, dopo l'ultimo tiro compare il pannello
         \emph{Sessione completata} con il pulsante \textbf{NUOVA SESSIONE}, che riporta alla schermata iniziale
@@ -192,8 +193,8 @@ può guidare la sessione mentre il partecipante tira.
 \textbf{Elemento} & \textbf{Posizione} & \textbf{Funzione} \\
 \midrule
 \endhead
-Schermata iniziale & Centro & Scelta del tipo di sfida e della condizione (Manuale, Adattiva, Test, Baseline);
-avvia la sessione \\ \addlinespace[0.3em]
+Schermata iniziale & Centro (solo monitor) & A sinistra i dati della sessione (al primo avvio; poi in sola
+lettura); a destra tipo di sfida e condizione (Manuale, Adattiva, Test, Baseline), che avvia la sessione \\ \addlinespace[0.3em]
 Slider Focus / Carico cognitivo / Confidenza & In alto al centro & In Manuale impostano lo stato; in Adattiva
 forzano temporaneamente i valori (override); in Test e Baseline mostrano i valori ricevuti e sono bloccati \\ \addlinespace[0.3em]
 Pulsante \emph{Modalità} & In alto a destra & Cicla Manuale $\rightarrow$ Adattiva $\rightarrow$ Test
@@ -273,6 +274,7 @@ Sessione e log & \code{SessionManager}, \code{SessionConfig}, \code{ShotLogger},
 \code{CsvUtil} & Ciclo di vita della sessione, limite di tiri, file di log \\ \addlinespace[0.3em]
 Interfaccia & \code{GameModeSelector}, \code{PlayerStateController}, \code{DistractorControlPanel} & Schermata
 iniziale, slider e pulsanti, pannello dei distrattori; creazione dei distrattori \\ \addlinespace[0.3em]
+Scenografia & \code{StadiumGenerator} & Tribuna dietro al bersaglio, generata da codice all'avvio \\ \addlinespace[0.3em]
 Taratura (sviluppo) & \code{AimDebugVisuals}, \code{AimTuningPanel}, \code{AimCalibrationManager},
 \code{TargetCalibrationListener} & Strumenti usati per tarare la mira; restano nel codice ma sono spenti di default (\code{showTuningPanel}, \code{showAimMarker}, \code{showPredictedImpactMarker}, \code{showImpactMarkers} a \code{false} in \code{ArrowAimController}; calibrazione con \code{calibrationEnabled} a \code{false}) \\ \bottomrule
 \end{xltabular}
@@ -390,9 +392,12 @@ Vignettatura periferica (\code{Vignette}) & $0.5 \times (1 - \text{livello guida
 \end{xltabular}
 
 \subsection{Scenografia}
-Dietro il bersaglio è presente una tribuna ad arco (oggetto \code{Spalti} nella scena: gradoni, panche per
-settore, circa 300 spettatori stilizzati, due torri faro). È statica, senza collider e identica in tutte le
-condizioni, quindi non introduce distrazione variabile; è marcata come statica per il batching.
+Dietro il bersaglio è presente una tribuna ad arco: gradoni, sedili per settore, pubblico stilizzato generato da
+un seme fisso, due torri faro. Nella scena c'è solo l'oggetto \code{Spalti} con il componente
+\code{StadiumGenerator}, che all'avvio costruisce la geometria da codice (una mesh per colore, quindi poche draw
+call) a partire dai parametri dell'Inspector: forma, numero di file, occupazione, colori. In Edit mode la tribuna
+non è visibile; compare in Play e nella build. È senza collider, senza animazioni e identica in tutte le
+condizioni, quindi non introduce distrazione variabile.
 
 % =====================================================================
 \section{Policy adattiva}
@@ -508,8 +513,13 @@ Precisione (riepilogo) & Dispersione degli impatti attorno al loro punto medio \
 \code{notes} & Note libere, copiate nei log \\ \bottomrule
 \end{xltabular}
 
-Il file si trova in \path{Assets/StreamingAssets/} (nella build: \path{XR_Exam_Data/StreamingAssets/}) ed è
-riletto a ogni nuova sessione, quindi si può modificare senza ricompilare né chiudere l'app.
+L'operatore inserisce questi valori nella schermata iniziale sul monitor, all'avvio dell'applicazione: i campi
+sono precompilati dal file e, alla scelta della modalità, il file viene riscritto con i valori confermati, così al
+prossimo avvio sono già pronti. Da quel momento restano fissi per tutte le sessioni della stessa esecuzione (a
+fine sessione la schermata li mostra in sola lettura); per cambiarli si riavvia l'applicazione. Il file si trova
+in \path{Assets/StreamingAssets/} (nella build: \path{XR_Exam_Data/StreamingAssets/}) e si può anche modificare a
+mano. Se nella stessa esecuzione si ripetono più sessioni con un \code{sessionId} indicato, le cartelle successive
+prendono il suffisso \code{\_2}, \code{\_3}, \dots
 
 \subsection{Sequenze di interferenza}
 \begin{lstlisting}

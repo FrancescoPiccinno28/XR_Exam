@@ -7,6 +7,10 @@ using UnityEngine.UI;
 // =====================================================================================
 // SessionManager  -  inizio/fine della sessione, limite di tiri, log degli eventi
 // =====================================================================================
+// I dati della sessione (partecipante, ID sessione, numero di tiri, note) si inseriscono UNA
+// VOLTA all'avvio dell'app, nella schermata iniziale sul monitor (ApplyStartupConfig), e valgono
+// per tutte le sessioni di quell'esecuzione; per cambiarli si riavvia l'app.
+//
 // Una SESSIONE inizia quando l'operatore sceglie la modalita' nella schermata iniziale
 // (GameModeSelector) e finisce:
 //   - quando e' stato registrato l'ultimo tiro, se SessionConfig.shotsPerSession > 0;
@@ -120,11 +124,37 @@ public class SessionManager : MonoBehaviour
 
     // ---------------- Inizio / fine ----------------
 
+    // true dopo che l'operatore ha confermato i dati della sessione nella schermata iniziale:
+    // da quel momento restano fissi per tutto il resto dell'esecuzione.
+    public bool StartupConfigConfirmed { get; private set; }
+
+    // Chiamato dalla schermata iniziale (solo al primo avvio): adotta i dati inseriti
+    // dall'operatore e li salva in SessionConfig.json (cosi' al prossimo avvio sono gia' compilati).
+    public void ApplyStartupConfig(SessionConfig config)
+    {
+        if (active || StartupConfigConfirmed || config == null) return;
+
+        config.Normalize();
+        Config = config;
+        participantId = Config.participantId;
+        StartupConfigConfirmed = true;
+
+        if (config.Save(out string error))
+        {
+            Debug.Log($"[SessionManager] Dati della sessione confermati e salvati in {SessionConfig.FilePath}");
+        }
+        else
+        {
+            Debug.LogWarning($"[SessionManager] Dati della sessione confermati ma non salvati in {SessionConfig.FilePath} ({error}): valgono comunque per questa esecuzione.");
+        }
+    }
+
     public void StartSession()
     {
         if (active || ended) return;
 
-        Config = SessionConfig.Load(); // riletto adesso: valgono le modifiche fatte prima di iniziare
+        // Config: quello confermato all'avvio (o, se manca, quello letto dal file in Awake).
+        // Non viene riletto: i dati restano gli stessi per tutte le sessioni di questa esecuzione.
         startLocalTime = DateTime.Now;
         startUnscaledTime = Time.unscaledTime;
         participantId = Config.participantId;
@@ -138,9 +168,10 @@ public class SessionManager : MonoBehaviour
         LogDirectory = Path.Combine(participantDir, sessionFolderName);
         Directory.CreateDirectory(LogDirectory);
 
-        // ID della sessione nei log: quello indicato in SessionConfig, altrimenti il nome della
-        // cartella (Session1, Session2, ...).
-        sessionId = string.IsNullOrEmpty(Config.sessionId) ? sessionFolderName : Config.sessionId;
+        // ID della sessione nei log: quello indicato in SessionConfig (con il suffisso _2, _3...
+        // se la stessa esecuzione ne avvia piu' d'una), altrimenti il nome della cartella
+        // (Session1, Session2, ...).
+        sessionId = string.IsNullOrEmpty(Config.sessionId) ? sessionFolderName : sessionFolderName.Substring("Session_".Length);
 
         FilePrefix = startLocalTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
         EventsCsvPath = Path.Combine(LogDirectory, FilePrefix + "_Events.csv");
@@ -498,8 +529,8 @@ public class SessionManager : MonoBehaviour
     // Sul monitor (operatore): messaggio + pulsante "NUOVA SESSIONE".
     // Nel visore (partecipante): solo il messaggio, davanti agli occhi.
     // Il pulsante riporta alla schermata iniziale (scelta di modalita' e sfida): la nuova
-    // sessione parte da li', con file di log nuovi e SessionConfig.json riletto (si puo' quindi
-    // cambiare partecipante o numero di tiri tra una sessione e l'altra, senza riavviare l'app).
+    // sessione parte da li', con file di log nuovi ma con gli stessi dati di sessione
+    // (partecipante, numero di tiri...) confermati all'avvio dell'app.
 
     GameObject vrEndCanvasGO;
 

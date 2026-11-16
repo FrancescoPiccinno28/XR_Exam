@@ -6,7 +6,9 @@ using UnityEngine;
 // SessionConfig  -  configurazione della sessione, letta da un file modificabile
 // =====================================================================================
 // File: Assets/StreamingAssets/SessionConfig.json (in una build: <NomeApp>_Data/StreamingAssets/).
-// Si modifica con un qualsiasi editor di testo, SENZA ricompilare. Esempio:
+// Di norma i valori si inseriscono all'avvio dell'app, nella schermata iniziale sul monitor
+// (GameModeSelector, riquadro "Dati della sessione"): il file viene precompilato da li' e
+// riscritto con i valori confermati. Si puo' anche modificare con un editor di testo. Esempio:
 //
 //   {
 //     "participantId": "P01",
@@ -70,10 +72,33 @@ public class SessionConfig
             config = new SessionConfig();
         }
 
-        if (string.IsNullOrWhiteSpace(config.participantId)) config.participantId = "P00";
-        config.participantId = config.participantId.Trim();
-        config.sessionId = (config.sessionId ?? "").Trim();
-        config.notes = config.notes ?? "";
+        config.Normalize();
         return config;
+    }
+
+    // Valori puliti: ID senza spazi ai bordi, partecipante mai vuoto.
+    public void Normalize()
+    {
+        participantId = (participantId ?? "").Trim();
+        if (participantId.Length == 0) participantId = "P00";
+        sessionId = (sessionId ?? "").Trim();
+        notes = notes ?? "";
+    }
+
+    // Riscrive SessionConfig.json con questi valori (usato dalla schermata iniziale).
+    public bool Save(out string error)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+            File.WriteAllText(FilePath, JsonUtility.ToJson(this, true));
+            error = null;
+            return true;
+        }
+        catch (Exception e)
+        {
+            error = e.Message;
+            return false;
+        }
     }
 }

@@ -6,7 +6,11 @@ Questo documento descrive il file di configurazione della sessione e **ogni colo
 
 **File:** `Assets/StreamingAssets/SessionConfig.json`
 
-In una build il file si trova in `<NomeApp>_Data/StreamingAssets/SessionConfig.json`. Si modifica con un editor di testo **prima di avviare la sessione**: viene riletto quando l'operatore sceglie la modalità nella schermata iniziale. Non serve ricompilare.
+In una build il file si trova in `<NomeApp>_Data/StreamingAssets/SessionConfig.json`.
+
+Di norma i valori si inseriscono **all'avvio dell'app**, nella schermata iniziale sul monitor (riquadro *Dati della sessione*, a sinistra): i campi sono precompilati dal file e, quando l'operatore sceglie la modalità, il file viene riscritto con i valori confermati. Da quel momento restano fissi per tutte le sessioni della stessa esecuzione (dopo *NUOVA SESSIONE* sono mostrati in sola lettura); per cambiarli si riavvia l'app. Il file si può comunque modificare anche a mano, senza ricompilare.
+
+Se nella stessa esecuzione si ripetono più sessioni con un `sessionId` indicato, le cartelle successive diventano `Session_<sessionId>_2`, `_3`, … e il `SessionId` nei log prende lo stesso suffisso.
 
 ```json
 {
