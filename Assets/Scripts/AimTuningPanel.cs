@@ -6,24 +6,10 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
-// =====================================================================================
-// AimTuningPanel  -  pannello di taratura TEMPORANEO (da rimuovere a taratura finita)
-// =====================================================================================
-// Un pannello nel mondo 3D, a sinistra davanti a chi tira, con slider e interruttori
-// collegati DIRETTAMENTE ai campi di ArrowAimController e BowShooter: muovi uno slider e
-// il prossimo tiro usa gia' il nuovo valore. Mostra anche il riepilogo dell'ultimo tiro
-// (scarti in cm calcolati da AimDebugVisuals).
-//
-// Come si usa:
-//   - VISORE:  punta il pannello col laser della mano SINISTRA e usa il grilletto
-//              sinistro (il grilletto destro resta per tirare). Tasto X = mostra/nascondi.
-//   - DESKTOP: mouse; tasto T = mostra/nascondi.
-//   - "Stampa valori in Console": scrive i valori attuali, da ricopiare nell'Inspector
-//     dopo il Play (le modifiche fatte in Play mode non vengono salvate da Unity).
-//
-// Per rimuoverlo a taratura finita: cancella questo file e la riga
-// "gameObject.AddComponent<AimTuningPanel>()" in ArrowAimController.Start().
-// =====================================================================================
+// Pannello di taratura della mira (strumento di sviluppo, nascosto di default).
+// Slider e interruttori collegati ai campi di ArrowAimController e BowShooter, piu' il riepilogo
+// dell'ultimo tiro. Visore: laser e grilletto sinistri, tasto X. Desktop: mouse, tasto T.
+// "Stampa valori in Console" riporta i valori da ricopiare nell'Inspector dopo il Play.
 public class AimTuningPanel : MonoBehaviour
 {
     const float PanelWidth = 760f;
@@ -35,10 +21,11 @@ public class AimTuningPanel : MonoBehaviour
     GameObject canvasGO;
     RectTransform panelRect;
     Text readoutText;
-    InputAction toggleAction;
-    float cursorY;
-    readonly List<Action> refreshers = new List<Action>();
+    InputAction toggleAction; // X (controller sinistro) o T (tastiera): mostra/nasconde
+    float cursorY;            // posizione verticale della prossima riga
+    readonly List<Action> refreshers = new List<Action>(); // aggiornano i controlli dai valori reali
 
+    // Crea il pannello e l'azione per mostrarlo/nasconderlo.
     void Start()
     {
         aim = GetComponent<ArrowAimController>();
@@ -46,7 +33,7 @@ public class AimTuningPanel : MonoBehaviour
 
         EnsureEventSystem();
         BuildPanel();
-        // Nascosto da subito se showTuningPanel e' false (evita un frame di pannello visibile).
+        // Nascosto da subito se showTuningPanel e' false.
         if (canvasGO != null) canvasGO.SetActive(aim != null && aim.showTuningPanel);
 
         toggleAction = new InputAction("ToggleAimTuningPanel", InputActionType.Button);
@@ -55,6 +42,7 @@ public class AimTuningPanel : MonoBehaviour
         toggleAction.Enable();
     }
 
+    // Libera l'azione di input e distrugge il pannello.
     void OnDestroy()
     {
         if (toggleAction != null)
@@ -65,6 +53,7 @@ public class AimTuningPanel : MonoBehaviour
         if (canvasGO != null) Destroy(canvasGO);
     }
 
+    // Visibilita', aggiornamento dei controlli e del riepilogo.
     void Update()
     {
         if (aim == null || canvasGO == null) return;
@@ -84,8 +73,7 @@ public class AimTuningPanel : MonoBehaviour
             readoutText.text = AimDebugVisuals.Instance.LastShotSummary;
         }
 
-        // Dopo un click su pulsanti/interruttori li deseleziona: altrimenti la barra
-        // spaziatrice (che da desktop tira) li "premerebbe" di nuovo.
+        // Dopo un click deseleziona il controllo, altrimenti SPAZIO (tiro da desktop) lo ripremerebbe.
         EventSystem es = EventSystem.current;
         if (es != null && es.currentSelectedGameObject != null
             && es.currentSelectedGameObject.transform.IsChildOf(canvasGO.transform)
@@ -95,8 +83,7 @@ public class AimTuningPanel : MonoBehaviour
         }
     }
 
-    // La scena non ha un EventSystem: senza, la UI non riceve click. XRUIInputModule gestisce
-    // sia i laser dei controller sia il mouse.
+    // Senza EventSystem la UI non riceve i click; XRUIInputModule gestisce mouse e laser.
     void EnsureEventSystem()
     {
         if (FindAnyObjectByType<EventSystem>() != null) return;
@@ -105,6 +92,7 @@ public class AimTuningPanel : MonoBehaviour
 
     // ---------------- Costruzione ----------------
 
+    // Canvas World Space con tutte le righe di regolazione.
     void BuildPanel()
     {
         canvasGO = new GameObject("AimTuningPanel", typeof(RectTransform));
@@ -167,7 +155,7 @@ public class AimTuningPanel : MonoBehaviour
         PositionPanel();
     }
 
-    // A sinistra davanti a chi tira (a ~30 gradi), rivolto verso di lui, lontano dalla linea di tiro.
+    // A sinistra davanti a chi tira (~30 gradi), rivolto verso di lui, fuori dalla linea di tiro.
     void PositionPanel()
     {
         Transform rig = aim.arrowSpawnPoint != null ? aim.arrowSpawnPoint.root : null;
@@ -197,6 +185,7 @@ public class AimTuningPanel : MonoBehaviour
 
     // ---------------- Righe del pannello ----------------
 
+    // Nuova riga sotto la precedente.
     RectTransform NewRow(string name, float height)
     {
         GameObject row = new GameObject(name, typeof(RectTransform));
@@ -210,6 +199,7 @@ public class AimTuningPanel : MonoBehaviour
         return rect;
     }
 
+    // Riga di testo.
     Text AddText(string content, int size, FontStyle style, Color color, float height)
     {
         RectTransform row = NewRow("Testo", height);
@@ -226,6 +216,7 @@ public class AimTuningPanel : MonoBehaviour
         AddText(title, 24, FontStyle.Bold, new Color(0.45f, 0.8f, 1f), 30);
     }
 
+    // Riga con slider e valore; get/set leggono e scrivono il campo collegato.
     void AddSlider(string label, float min, float max, string format, Func<float> get, Action<float> set)
     {
         RectTransform row = NewRow("Slider " + label, 58f);
@@ -269,6 +260,7 @@ public class AimTuningPanel : MonoBehaviour
         });
     }
 
+    // Riga con interruttore.
     void AddToggle(string label, Func<bool> get, Action<bool> set)
     {
         RectTransform row = NewRow("Toggle " + label, 34f);
@@ -313,6 +305,7 @@ public class AimTuningPanel : MonoBehaviour
         });
     }
 
+    // Pulsanti affiancati sulla stessa riga.
     void AddButtons(params (string label, Action onClick)[] buttons)
     {
         cursorY -= 10f;
@@ -354,6 +347,7 @@ public class AimTuningPanel : MonoBehaviour
         text.raycastTarget = false;
     }
 
+    // Crea un figlio con il componente T.
     static T NewChild<T>(string name, Transform parent) where T : Component
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
@@ -361,6 +355,7 @@ public class AimTuningPanel : MonoBehaviour
         return go.AddComponent<T>();
     }
 
+    // Estende il rettangolo a tutto il genitore.
     static void Stretch(RectTransform rect)
     {
         rect.anchorMin = Vector2.zero;
@@ -369,6 +364,7 @@ public class AimTuningPanel : MonoBehaviour
         rect.offsetMax = Vector2.zero;
     }
 
+    // Colora un figlio di un controllo predefinito (es. sfondo dello slider).
     static void ColorChild(Transform root, string path, Color color)
     {
         Transform child = root.Find(path);

@@ -1,0 +1,122 @@
+% =====================================================================
+%  RELAZIONE TECNICA - REALTA' ESTESA
+%  Adaptive Focus Trainer: ambiente XR adattivo per il training attentivo
+%  (progetto d'esame NEURAR). Compilare con pdfLaTeX.
+% =====================================================================
+\documentclass[11pt,a4paper]{report}
+
+% ------------------------- Pacchetti -------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[italian]{babel}
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{float}
+
+\onehalfspacing
+
+\hypersetup{
+  pdftitle={Adaptive Focus Trainer - Relazione tecnica},
+  pdfauthor={Francesco Piccinno},
+  pdfsubject={Progetto d'esame NEURAR - Realta' Estesa}
+}
+
+% ------------------------- Testo e codice -------------------------
+% \code: identificatori; \path (pacchetto url): percorsi di file, vanno a capo su / e .
+\newcommand{\code}[1]{\texttt{#1}}
+\urlstyle{tt}
+\setlength{\emergencystretch}{3em}
+\tolerance=1000 % nomi di classi lunghi in \texttt: meglio spazi un po' larghi che righe fuori margine
+\setlist{itemsep=0.1em, topsep=0.3em}
+
+% Colonne per le tabelle: testo allineato a sinistra
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  frame=single, framesep=4pt, xleftmargin=4pt, xrightmargin=4pt,
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, aboveskip=0.8em, belowskip=0.8em
+}
+
+% Riquadro semplice con bordo: \begin{nota}{Titolo} ... \end{nota}
+\newenvironment{nota}[1]
+  {\par\medskip\noindent\begin{tabular}{|p{\dimexpr\linewidth-2\tabcolsep-2\arrayrulewidth\relax}|}\hline
+   \rule{0pt}{2.6ex}\textbf{#1}\par\small}
+  {\\[0.4em]\hline\end{tabular}\par\medskip}
+
+% Stili degli schemi TikZ (bianco e nero)
+\tikzset{
+  stage/.style={draw, rounded corners=2pt, line width=0.6pt, align=center,
+                font=\scriptsize, inner sep=5pt},
+  aux/.style={draw, dashed, rounded corners=2pt, line width=0.5pt, align=center,
+              font=\scriptsize, inner sep=5pt},
+  flow/.style={-{Stealth[length=2.2mm]}, line width=0.7pt},
+  feed/.style={-{Stealth[length=2mm]}, line width=0.5pt, dashed}
+}
+
+% ------------------------- Frontespizio -------------------------
+\begin{document}
+
+\begin{titlepage}
+\centering
+\IfFileExists{media/unilogo.png}{\includegraphics[width=3.2cm]{media/unilogo.png}\\[0.4cm]}{}
+{\Large\scshape Università del Salento}\\[0.2cm]
+{\normalsize Dipartimento di Ingegneria dell'Innovazione}\\[0.1cm]
+{\normalsize Laurea Magistrale in Ingegneria Informatica}\\[0.8cm]
+\rule{\linewidth}{0.4pt}\\[0.5cm]
+{\large Progetto per \textbf{\textsc{Realtà Estesa}}}\\[0.5cm]
+{\LARGE\bfseries Adaptive Focus Trainer\\[0.3cm]}
+{\large Ambiente XR adattivo per il training attentivo\\
+in un compito sportivo di precisione (tiro con l'arco)\\[0.3cm]}
+{\normalsize Relazione tecnica --- progetto NEURAR}\\[0.4cm]
+\rule{\linewidth}{0.4pt}\\[1.2cm]
+
+\begin{minipage}[t]{0.48\linewidth}
+\raggedright
+\textbf{Docente:}\\
+\emph{Prof.\ Lucio De Paolis}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\raggedleft
+\textbf{Studente:}\\
+\emph{Francesco Piccinno}
+\end{minipage}
+
+\vfill
+\end{titlepage}
+
+\thispagestyle{empty}
+\tableofcontents
+
+% ------------------------- Capitoli -------------------------
+\input{capitoli/1_panoramica.tex}
+\input{capitoli/2_installazione.tex}
+\input{capitoli/3_esecuzione.tex}
+\input{capitoli/4_architettura.tex}
+\input{capitoli/5_modalita.tex}
+\input{capitoli/6_output_xr.tex}
+\input{capitoli/7_policy.tex}
+\input{capitoli/8_task_tiro.tex}
+\input{capitoli/9_configurazione.tex}
+\input{capitoli/10_logging.tex}
+\input{capitoli/11_build.tex}
+\input{capitoli/12_limiti.tex}
+
+\end{document}

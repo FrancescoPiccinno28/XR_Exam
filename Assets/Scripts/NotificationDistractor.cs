@@ -1,6 +1,9 @@
 using UnityEngine;
 using UnityEngine.UI;
 
+// Distrattore: icone di notifica ("!") lampeggianti ai bordi della vista, che cambiano posizione.
+// Numero e frequenza dipendono dall'intensita' delle notifiche (assenti in Support).
+// Canvas Overlay sul monitor, World Space davanti agli occhi nel visore.
 public class NotificationDistractor : MonoBehaviour
 {
     [Header("Pool di notifiche(il numero visibile è deciso dalla policy)")]
@@ -32,23 +35,21 @@ public class NotificationDistractor : MonoBehaviour
     [Tooltip("Ampiezza orizzontale (in gradi) dell'area in cui possono comparire le notifiche nel visore. Il Quest Pro vede circa 106 gradi: con 70 le notifiche restano dentro il campo visivo, verso i bordi.")]
     [Range(30f, 100f)] public float vrHorizontalFieldDegrees = 70f;
 
-    // Un Canvas "Screen Space - Overlay" viene disegnato solo sullo schermo del monitor: il
-    // visore non lo mostra. Per questo, quando il visore e' attivo, lo stesso Canvas viene
-    // trasformato in World Space e agganciato alla camera (sempre davanti agli occhi).
+    // Il visore non mostra i Canvas Overlay: con il visore attivo il canvas passa in World Space davanti alla camera.
     static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
     Canvas canvas;
     bool canvasModeInitialized;
     bool canvasIsWorldSpace;
 
     Image[] icons;
-    Text[] marks;
-    float[] phaseOffsets;
-    float[] nextRepositionTime;
+    Text[] marks;               // "!" dentro ogni icona
+    float[] phaseOffsets;       // sfasamento del lampeggio di ogni icona
+    float[] nextRepositionTime; // istante del prossimo cambio di posizione
 
-    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
-    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    // Generatore proprio del distrattore: con il seme di InterferenceClock le scelte sono riproducibili.
     System.Random rng = new System.Random();
 
+    // Crea il pool di icone e si registra per i riavvii della sequenza.
     void Start()
     {
         BuildPool();
@@ -56,8 +57,7 @@ public class NotificationDistractor : MonoBehaviour
         InterferenceClock.OnRestart += RestartSequence;
     }
 
-    // Inizio del test (o avvio): nuovo generatore dal seme; posizioni, sfasamenti e istanti
-    // dei salti di posizione di tutte le icone ricalcolati.
+    // Inizio del test: nuovo generatore dal seme; posizioni, sfasamenti e salti ricalcolati.
     void RestartSequence()
     {
         rng = InterferenceClock.CreateRandom("Notifications");
@@ -74,9 +74,7 @@ public class NotificationDistractor : MonoBehaviour
         }
     }
 
-    // Nel visore il Canvas e' figlio della camera, non piu' di questo oggetto: va distrutto a mano.
-    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente le
-    // notifiche spariscono (il Canvas puo' stare sotto la camera, quindi va nascosto a mano).
+    // Acceso/spento dal pannello dell'operatore. Il canvas puo' essere figlio della camera: va gestito a mano.
     void OnEnable()
     {
         if (canvas != null) canvas.gameObject.SetActive(true);
@@ -93,6 +91,7 @@ public class NotificationDistractor : MonoBehaviour
         if (canvas != null) Destroy(canvas.gameObject);
     }
 
+    // Canvas con maxNotifications icone, inizialmente invisibili.
     void BuildPool()
     {
         GameObject canvasGO = new GameObject("NotificationDistractorCanvas", typeof(RectTransform));
@@ -144,12 +143,13 @@ public class NotificationDistractor : MonoBehaviour
 
             icons[i] = icon;
             marks[i] = mark;
-            // Sfasamento diverso per ogni icona, cosi' non lampeggiano tutte in sincrono.
+            // Sfasamento diverso per ogni icona.
             phaseOffsets[i] = rng.Range(0f, Mathf.PI * 2f);
             nextRepositionTime[i] = InterferenceClock.Time + rng.Range(minRepositionInterval, maxRepositionInterval);
         }
     }
 
+    // Posizione casuale vicino ai bordi, fuori dalla zona centrale (coordinate 0..1).
     Vector2 RandomEdgePosition()
     {
         Vector2 pos;
@@ -165,9 +165,7 @@ public class NotificationDistractor : MonoBehaviour
          return pos;
     }
 
-    // Sceglie dove disegnare le notifiche: sul monitor (desktop) o davanti agli occhi (visore).
-    // Controllato ad ogni frame perche' con Quest Link il visore puo' attivarsi un istante
-    // dopo l'avvio della scena.
+    // Monitor o visore: controllato a ogni frame perche' con Quest Link il visore puo' attivarsi dopo l'avvio.
     void UpdateCanvasMode()
     {
         if (canvas == null) return;
@@ -186,10 +184,7 @@ public class NotificationDistractor : MonoBehaviour
             canvas.worldCamera = cam;
             canvasRect.SetParent(cam.transform, false);
 
-            // Stesso layout in "pixel" del desktop (1920x1080), scalato in modo che la
-            // larghezza copra vrHorizontalFieldDegrees alla distanza vrDistance. Le icone
-            // usano ancore normalizzate (0..1), quindi finiscono nelle stesse posizioni
-            // relative, bordi compresi.
+            // Stesso layout 1920x1080 del desktop, scalato per coprire vrHorizontalFieldDegrees a vrDistance.
             float width = 2f * vrDistance * Mathf.Tan(vrHorizontalFieldDegrees * 0.5f * Mathf.Deg2Rad);
             canvasRect.sizeDelta = ReferenceResolution;
             canvasRect.localScale = Vector3.one * (width / ReferenceResolution.x);
@@ -207,6 +202,7 @@ public class NotificationDistractor : MonoBehaviour
         canvasModeInitialized = true;
     }
 
+    // Mostra le prime notificationCount icone con lampeggio e salti di posizione.
     void Update()
     {
         UpdateCanvasMode();
@@ -220,8 +216,7 @@ public class NotificationDistractor : MonoBehaviour
         {
             if (icons[i] == null) continue;
 
-            // Ogni tanto, indipendentemente dalle altre icone, questa salta in una nuova
-            // posizione casuale (che sia visibile o meno in questo momento).
+            // Ogni icona salta in una nuova posizione a intervalli casuali.
             if (InterferenceClock.Time >= nextRepositionTime[i])
             {
                 Vector2 anchor = RandomEdgePosition();
@@ -239,14 +234,13 @@ public class NotificationDistractor : MonoBehaviour
             }
 
             float flickerSpeed = Mathf.Lerp(minFlickerSpeed, maxFlickerSpeed, intensity);
-            // Onda "a impulso" (non un semplice seno) cosi' ogni icona compare/scompare di
-            // netto, come una notifica, invece di pulsare morbidamente come le luci periferiche.
-            // Lo sfasamento per icona evita che lampeggino tutte insieme.
+            // Onda a impulso: l'icona compare e scompare di netto, come una notifica.
             float wave = Mathf.PingPong(InterferenceClock.Time * flickerSpeed + phaseOffsets[i], 1f);
             float alpha = wave > 0.5f ? intensity : 0f;
             SetAlpha(i, alpha);
         }
     }
+    // Trasparenza di icona e "!".
     void SetAlpha(int index,float alpha)
     {
         Color c = icons[index].color;

@@ -1,50 +1,33 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// =====================================================================================
-// ArrowController  -  volo, impatto e punteggio della singola freccia
-// =====================================================================================
-// La freccia NON e' piu' simulata dal motore fisico: la muoviamo noi, ad ogni frame
-// visualizzato, lungo la traiettoria esatta del moto parabolico:
-//
-//     punta(t) = punta0 + v0 * t + 1/2 * g * t^2
-//
-// e controlliamo l'impatto con un raycast tra la posizione della punta al frame
-// precedente e quella attuale.
-//
-// Perche': la fisica di Unity gira a 50 passi al secondo (Fixed Timestep 0.02), mentre il
-// visore mostra 72-90 immagini al secondo. A 65 m/s la freccia fa 1.3 m per passo fisico:
-// quello che si vedeva era una copia "interpolata" e in ritardo della freccia fisica (e,
-// nei primi istanti dopo la creazione, poteva comparire in punti sbagliati). Cosi' invece
-// cio' che vedi, cio' che colpisce e il punto blu previsto sono LO STESSO calcolo.
-//
-// Il Rigidbody resta sul prefab ma e' cinematico (non simulato).
-// =====================================================================================
+// Volo, impatto e punteggio di una freccia. La traiettoria e' calcolata a ogni frame
+// (punta = p0 + v0*t + 1/2*g*t^2) e l'impatto si cerca con un raycast tra la punta del frame
+// precedente e quella attuale. Il Rigidbody e' cinematico: non si usa il motore fisico.
 [RequireComponent(typeof(Rigidbody))]
 public class ArrowController : MonoBehaviour
 {
     [Tooltip("Secondi massimi di volo prima che una freccia che non colpisce nulla venga distrutta.")]
-    public float maxFlightTime = 6f;
+    public float maxFlightTime = 6f; // oltre questo tempo il tiro e' considerato perso
 
     const int IgnoreRaycastLayer = 2;
 
     Rigidbody rb;
     bool flying;
     bool hasHit;
-    float prepTime;
+    float prepTime;   // tempo di preparazione del tiro, per i log
     float flightTime;
 
     Vector3 tipStart;      // posizione della punta al lancio
     Vector3 startVelocity; // velocita' iniziale
     Vector3 gravity;       // gravita' effettiva al momento del lancio
-    Vector3 previousTip;
-    float tipOffset = 0.35f;
+    Vector3 previousTip;   // punta al frame precedente, per il raycast
+    float tipOffset = 0.35f; // distanza tra pivot e punta
     Quaternion launchRotation;
     bool alignToVelocity = true;
-    HashSet<Collider> ignoredColliders;
+    HashSet<Collider> ignoredColliders; // collider del giocatore, ignorati dal raycast
     readonly RaycastHit[] hits = new RaycastHit[16];
-
-    ArrowAimController.ShotRecord shot;
+    ArrowAimController.ShotRecord shot; // dati di mira del tiro, per AimDebugVisuals
 
     void Awake()
     {
@@ -57,10 +40,8 @@ public class ArrowController : MonoBehaviour
         EnsureStereoSafeMaterials();
     }
 
-    // Una parte della freccia SENZA materiale viene disegnata da Unity con lo shader di errore,
-    // che non supporta il rendering stereo "Single Pass Instanced" del visore: nel visore la
-    // si vedrebbe solo in un occhio e spostata (da desktop invece sembra tutto a posto). Il
-    // prefab ora ha ArrowMat assegnato; questo e' solo un paracadute nel caso manchi di nuovo.
+    // Assegna un materiale alle parti che ne sono prive: lo shader di errore nel visore
+    // verrebbe disegnato in un solo occhio. Il prefab ha gia' ArrowMat; e' una sicurezza.
     void EnsureStereoSafeMaterials()
     {
         Material fallback = null;
@@ -79,7 +60,7 @@ public class ArrowController : MonoBehaviour
         }
     }
 
-    // Chiamato da BowShooter al momento del rilascio.
+    // Chiamato da BowShooter al rilascio: imposta la traiettoria e avvia il volo.
     public void Launch(Vector3 initialVelocity, float prepTime)
     {
         this.prepTime = prepTime;
@@ -89,8 +70,7 @@ public class ArrowController : MonoBehaviour
         if (aim != null) tipOffset = aim.ArrowTipOffset;
         alignToVelocity = aim == null || aim.alignArrowToVelocity;
 
-        // Collider del corpo del giocatore (CharacterController del rig XR): il raycast li
-        // salta, altrimenti la freccia "colpirebbe" il giocatore appena scoccata.
+        // Collider del giocatore da ignorare, altrimenti la freccia lo colpirebbe appena scoccata.
         ignoredColliders = new HashSet<Collider>();
         if (aim != null && aim.ignorePlayerRigCollisions && aim.PlayerRigColliders != null)
         {
@@ -100,8 +80,7 @@ public class ArrowController : MonoBehaviour
             }
         }
 
-        // Layer "Ignore Raycast": il laser del controller e le altre frecce non si fermano
-        // su questa freccia una volta conficcata.
+        // Ignore Raycast: il laser e le altre frecce non si fermano su questa freccia.
         SetLayerRecursively(transform, IgnoreRaycastLayer);
 
         launchRotation = transform.rotation;
@@ -115,12 +94,14 @@ public class ArrowController : MonoBehaviour
 
         if (aim != null && aim.showArrowTrail) AddTrail();
 
+        // Tiro di calibrazione (solo se la calibrazione e' attiva)
         if (AimCalibrationManager.Instance != null && AimCalibrationManager.Instance.IsCalibrating)
         {
             AimCalibrationManager.Instance.RegisterCalibrationShot(tipStart, initialVelocity);
         }
     }
 
+    // Avanza lungo la traiettoria e controlla l'impatto.
     void Update()
     {
         if (!flying || hasHit) return;
@@ -130,7 +111,7 @@ public class ArrowController : MonoBehaviour
         Vector3 tip = tipStart + startVelocity * flightTime + 0.5f * gravity * flightTime * flightTime;
         Vector3 velocity = startVelocity + gravity * flightTime;
 
-        // Impatto: qualcosa tra la punta del frame scorso e quella di adesso?
+        // Impatto tra la punta del frame scorso e quella attuale?
         if (TryFindHit(previousTip, tip, out RaycastHit hit))
         {
             PlaceArrow(hit.point, velocity);
@@ -143,9 +124,7 @@ public class ArrowController : MonoBehaviour
 
         if (flightTime > maxFlightTime)
         {
-            // Freccia che non ha colpito nulla (es. scoccata verso il cielo): il tentativo va
-            // comunque registrato, come tiro fuori bersaglio, perche' il log deve contenere TUTTI
-            // i tentativi della sessione.
+            // Nessun impatto entro maxFlightTime: si registra come tiro fuori bersaglio.
             flying = false;
             if (ScoreManager.Instance != null)
             {
@@ -156,7 +135,7 @@ public class ArrowController : MonoBehaviour
         }
     }
 
-    // Posiziona la freccia in modo che la punta sia in "tipPosition" e l'asta segua la direzione del volo.
+    // Punta in tipPosition e asta allineata alla direzione del volo.
     void PlaceArrow(Vector3 tipPosition, Vector3 velocity)
     {
         Quaternion rotation = alignToVelocity && velocity.sqrMagnitude > 0.0001f
@@ -166,6 +145,7 @@ public class ArrowController : MonoBehaviour
         transform.SetPositionAndRotation(center, rotation);
     }
 
+    // Collider piu' vicino lungo il segmento, esclusi giocatore e oggetti Ignore Raycast.
     bool TryFindHit(Vector3 from, Vector3 to, out RaycastHit closest)
     {
         closest = default;
@@ -191,6 +171,7 @@ public class ArrowController : MonoBehaviour
         return found;
     }
 
+    // Impatto: calcola punteggio e distanza dal centro, registra il tiro e ferma la freccia.
     void HandleHit(RaycastHit hit)
     {
         hasHit = true;
@@ -207,8 +188,7 @@ public class ArrowController : MonoBehaviour
 
         if (hitTargetFace)
         {
-            // Il bersaglio e' un quad 1x1 (prima della scala): converto il punto nel suo
-            // spazio locale per misurare la distanza dal centro (origine).
+            // Punto nello spazio locale del bersaglio (quad 1x1): distanza dal centro = dall'origine.
             Vector3 local = hitTransform.InverseTransformPoint(hitPoint);
             localX = local.x;
             localY = local.y;
@@ -233,12 +213,11 @@ public class ArrowController : MonoBehaviour
                                                     hit.collider.name, shot);
         }
 
-        // La freccia resta conficcata dov'e' (non diventa figlia del bersaglio: TargetFace ha
-        // una scala non uniforme che deformerebbe l'asta).
+        // La freccia resta dov'e' (non figlia del bersaglio, che ha scala non uniforme).
         Destroy(gameObject, 20f);
     }
 
-    // Scia visibile: mostra il percorso REALE della freccia (utile in taratura).
+    // Scia che mostra il percorso reale (taratura).
     void AddTrail()
     {
         TrailRenderer trail = gameObject.AddComponent<TrailRenderer>();
@@ -257,6 +236,7 @@ public class ArrowController : MonoBehaviour
         }
     }
 
+    // Imposta il layer a tutta la gerarchia.
     static void SetLayerRecursively(Transform root, int layer)
     {
         root.gameObject.layer = layer;

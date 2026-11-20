@@ -1,33 +1,18 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// =====================================================================================
-// AimDebugVisuals  -  verifica OGGETTIVA della mira
-// =====================================================================================
-// Disegna dischi piatti appoggiati SULLA SUPERFICIE del bersaglio:
-//   ROSSO  = punto mirato (dove il laser tocca il bersaglio);
-//   BLU    = dove arrivera' la freccia se la rilasci adesso (gravita' + carica attuale);
-//   GIALLO = dove sono arrivate davvero le ultime frecce.
-// e scrive (nel pannello di taratura e in Console) di quanti centimetri ogni tiro si e'
-// discostato dal rosso e dal blu.
-//
-// Perche' dischi PIATTI SUL BERSAGLIO: nel visore ogni occhio vede la scena da una
-// posizione diversa (circa 6 cm di distanza). Un punto che sta sulla superficie che stai
-// guardando appare nello stesso posto a entrambi gli occhi; tutto cio' che sta a una
-// profondita' diversa (l'asta della freccia che sporge dal bersaglio, il tratto vicino del
-// laser, il controller) appare doppio, e chiudendo un occhio alla volta "salta" a destra o
-// a sinistra. Per questo l'asta conficcata puo' sembrare fuori bersaglio anche quando la
-// punta e' dentro. I dischi non hanno questo problema: sono il riferimento affidabile.
-//
-// Creato a runtime da ArrowAimController (non serve aggiungerlo alla scena).
-// =====================================================================================
+// Strumento di taratura (spento di default): dischi piatti sulla superficie del bersaglio.
+// Rosso = punto mirato, blu = impatto previsto con la carica attuale, giallo = impatti reali.
+// I dischi stanno sulla superficie per apparire uguali ai due occhi nel visore.
+// Creato a runtime da ArrowAimController.
 public class AimDebugVisuals : MonoBehaviour
 {
     public static AimDebugVisuals Instance { get; private set; }
 
+    // Riepilogo dell'ultimo tiro, mostrato nel pannello di taratura.
     public string LastShotSummary { get; private set; } = "Nessun tiro ancora: punta il laser sul bersaglio e tira.";
 
-    const int MaxImpactMarkers = 10;
+    const int MaxImpactMarkers = 10; // dischi gialli conservati
 
     ArrowAimController aim;
     Transform aimMarker;
@@ -38,6 +23,7 @@ public class AimDebugVisuals : MonoBehaviour
     static readonly Color PredictedColor = new Color(0.15f, 0.45f, 1f);
     static readonly Color ImpactColor = new Color(1f, 0.85f, 0.1f);
 
+    // Crea i dischi rosso e blu.
     void Awake()
     {
         Instance = this;
@@ -51,18 +37,19 @@ public class AimDebugVisuals : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
+    // Posiziona i dischi ogni frame, dopo il calcolo della mira.
     void LateUpdate()
     {
         if (aim == null) return;
 
         float size = aim.markerSize;
 
-        // Il blu sta un paio di millimetri piu' avanti del rosso ed e' piu' piccolo: quando
-        // coincidono (es. gravita' a 0) vedi un anello rosso con il centro blu.
+        // Il blu e' un po' piu' avanti e piu' piccolo del rosso, cosi' restano visibili entrambi.
         PlaceOnTarget(aimMarker, aim.showAimMarker && aim.HasAimPoint, aim.AimPoint, size, 0.004f);
         PlaceOnTarget(predictedMarker, aim.showPredictedImpactMarker && aim.HasPredictedImpact,
                       aim.PredictedImpact, size * 0.6f, 0.006f);
 
+        // Mostra/nasconde i gialli e ne aggiorna la dimensione
         foreach (Transform marker in impactMarkers)
         {
             if (marker == null) continue;
@@ -72,13 +59,13 @@ public class AimDebugVisuals : MonoBehaviour
         }
     }
 
-    // Chiamato da ArrowController quando la freccia urta qualcosa.
+    // Chiamato da ArrowController all'impatto: aggiunge un disco giallo e calcola gli scarti.
     public void RegisterImpact(Vector3 contactPoint, Vector3 contactNormal, bool onTargetFace, int score,
                                string hitObjectName, ArrowAimController.ShotRecord shot)
     {
         if (aim == null) return;
 
-        // Segno giallo, appoggiato sulla superficie colpita.
+        // Disco giallo sulla superficie colpita (proiettato sul piano del bersaglio se la colpisce).
         Vector3 normal = contactNormal.sqrMagnitude > 0.0001f ? contactNormal.normalized : Vector3.up;
         Vector3 point = contactPoint;
         if (onTargetFace && aim.HasTargetPlane)
@@ -93,13 +80,14 @@ public class AimDebugVisuals : MonoBehaviour
         impact.localScale = new Vector3(aim.markerSize * 0.5f, 0.001f, aim.markerSize * 0.5f);
         impact.gameObject.SetActive(aim.showImpactMarkers);
         impactMarkers.Enqueue(impact);
+        // Tiene solo gli ultimi MaxImpactMarkers
         while (impactMarkers.Count > MaxImpactMarkers)
         {
             Transform old = impactMarkers.Dequeue();
             if (old != null) Destroy(old.gameObject);
         }
 
-        // Riepilogo numerico.
+        // Riepilogo numerico, anche in Console.
         string summary = $"ULTIMO TIRO - velocita' {shot.speed:0} m/s - ";
         string launchInfo = shot.valid && shot.hadHead
             ? $"\nPartita da: {Mathf.Abs(shot.launchRelativeToHead.x) * 100f:0} cm a {(shot.launchRelativeToHead.x >= 0f ? "destra" : "sinistra")}, "
@@ -132,6 +120,7 @@ public class AimDebugVisuals : MonoBehaviour
         Debug.Log("[Mira] " + summary.Replace("\n", " | "));
     }
 
+    // Rimuove i dischi gialli (nuova sessione).
     public void ClearImpactMarkers()
     {
         while (impactMarkers.Count > 0)
@@ -141,7 +130,7 @@ public class AimDebugVisuals : MonoBehaviour
         }
     }
 
-    // Scarto espresso come lo vede chi tira: destra/sinistra e alto/basso, in centimetri.
+    // Scarto dal punto di vista di chi tira: destra/sinistra e alto/basso, in cm.
     string FormatOffset(Vector3 delta, Vector3 shooterPosition)
     {
         Vector3 toTarget = aim.TargetPlanePoint - shooterPosition;
@@ -153,6 +142,7 @@ public class AimDebugVisuals : MonoBehaviour
         return $"{Mathf.Abs(dx):0.0} cm a {(dx >= 0f ? "destra" : "sinistra")}, {Mathf.Abs(dy):0.0} cm {(dy >= 0f ? "in alto" : "in basso")}";
     }
 
+    // Appoggia il disco sul piano del bersaglio, leggermente sollevato (offset) per evitare sfarfallii.
     void PlaceOnTarget(Transform disc, bool show, Vector3 pointOnPlane, float diameter, float offset)
     {
         if (disc == null) return;
@@ -166,7 +156,7 @@ public class AimDebugVisuals : MonoBehaviour
         disc.localScale = new Vector3(diameter, 0.001f, diameter);
     }
 
-    // Disco = cilindro schiacciato, senza collider (non deve fermare ne' frecce ne' laser).
+    // Disco = cilindro schiacciato, senza collider (non ferma frecce ne' laser).
     static Transform CreateDisc(string name, Color color)
     {
         GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -180,7 +170,7 @@ public class AimDebugVisuals : MonoBehaviour
         rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         rend.receiveShadows = false;
 
-        // Unlit: colore pieno, non scurito dalle luci della scena.
+        // Shader unlit: colore pieno, non influenzato dalle luci.
         Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
         if (unlit != null)
         {

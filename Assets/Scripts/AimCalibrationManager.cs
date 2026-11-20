@@ -1,22 +1,9 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Calibrazione automatica della mira (OPZIONALE, spenta di default: calibrationEnabled).
-//
-// Con ArrowAimController la mira e' gia' esatta per costruzione geometrica (la freccia parte
-// verso il punto in cui il laser tocca il bersaglio), quindi non serve una calibrazione per
-// "raddrizzarla". Se la si accende, questa classe misura a ogni tiro lo scarto tra il punto
-// mirato e il punto d'arrivo previsto e ruota un po' la direzione di lancio per annullarlo:
-// in pratica impara a compensare la CADUTA PER GRAVITA' alla distanza del bersaglio
-// (cioe' fa sparire proprio la caduta che, nella configurazione attuale, vogliamo vedere).
-//
-// Funzionamento (se attiva): ad ogni tiro, ArrowController.Launch() chiama
-// RegisterCalibrationShot; si calcola analiticamente dove la traiettoria incrocia il piano
-// del bersaglio, lo si confronta col punto mirato (comunicato da ArrowAimController con
-// SetCurrentAimPoint) e si avvicina la direzione di una frazione (correctionGain)
-// dell'errore. Finisce quando lo scarto scende sotto missToleranceMeters (o dopo
-// maxCalibrationShots tiri). La correzione accumulata (CalibrationOffset) viene applicata
-// ogni frame da ArrowAimController.
+// Calibrazione automatica della mira (spenta di default). Se attiva, a ogni tiro misura lo scarto
+// tra punto mirato e punto d'arrivo previsto e corregge la direzione di lancio di una frazione
+// (correctionGain), fino a missToleranceMeters o maxCalibrationShots. Compensa la caduta per gravita'.
 public class AimCalibrationManager : MonoBehaviour
 {
     public static AimCalibrationManager Instance { get; private set; }
@@ -46,17 +33,17 @@ public class AimCalibrationManager : MonoBehaviour
 
     public bool IsCalibrating { get; private set; }
 
-    // Correzione cumulativa, applicata ogni frame da ArrowAimController. Identita' se la
-    // calibrazione e' spenta o non ha ancora corretto nulla.
+    // Correzione accumulata, applicata da ArrowAimController (identita' se nessuna correzione).
     public Quaternion CalibrationOffset { get; private set; } = Quaternion.identity;
 
     public Vector3 CurrentAimPoint { get; private set; }
     bool hasAimPoint;
 
     int shotsTaken;
-    float lastMissDistance = -1f;
+    float lastMissDistance = -1f; // scarto dell'ultimo tiro di calibrazione (m)
     GameObject canvasGO;
 
+    // Avvia la calibrazione se abilitata, con il pannello delle istruzioni.
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -76,6 +63,7 @@ public class AimCalibrationManager : MonoBehaviour
         UpdateInstructions();
     }
 
+    // Punto mirato corrente, comunicato da ArrowAimController.
     public void SetCurrentAimPoint(Vector3 worldPoint)
     {
         CurrentAimPoint = worldPoint;
@@ -87,6 +75,7 @@ public class AimCalibrationManager : MonoBehaviour
         hasAimPoint = false;
     }
 
+    // Pannello World Space con le istruzioni, visibile anche nel visore.
     void BuildUI()
     {
         canvasGO = new GameObject("CalibrationCanvas", typeof(RectTransform));
@@ -125,7 +114,7 @@ public class AimCalibrationManager : MonoBehaviour
         instructionText.raycastTarget = false;
     }
 
-    // Sopra il bersaglio, fuori dal suo piano, rivolto verso chi tira.
+    // Pannello sopra il bersaglio, rivolto verso chi tira.
     void PositionWorldCanvas(Transform canvasTransform)
     {
         if (targetFace == null)
@@ -143,8 +132,7 @@ public class AimCalibrationManager : MonoBehaviour
         Vector3 panelPosition = targetFace.position + Vector3.up * 1.6f + towardShooter * 0.6f;
         canvasTransform.position = panelPosition;
 
-        // Un Canvas World Space si legge guardando lungo il suo +Z: il pannello deve quindi
-        // "guardare" nella direzione opposta a chi tira (altrimenti il testo appare speculare).
+        // Il Canvas si legge lungo +Z: deve guardare in direzione opposta a chi tira.
         Vector3 facing = -towardShooter;
         if (facing.sqrMagnitude > 0.0001f)
         {
@@ -152,6 +140,7 @@ public class AimCalibrationManager : MonoBehaviour
         }
     }
 
+    // Testo con tiri fatti e ultimo scarto.
     void UpdateInstructions()
     {
         if (instructionText == null || !IsCalibrating) return;
@@ -164,6 +153,7 @@ public class AimCalibrationManager : MonoBehaviour
             $"CALIBRAZIONE MIRA\nMira al bersaglio, tieni premuto al massimo e rilascia.\nTiro {shotsTaken + 1}{missInfo}";
     }
 
+    // Chiamato da ArrowController.Launch: confronta l'arrivo previsto con il punto mirato e corregge.
     public void RegisterCalibrationShot(Vector3 launchPosition, Vector3 initialVelocity)
     {
         if (!IsCalibrating || targetFace == null || arrowSpawnPoint == null) return;
@@ -195,9 +185,10 @@ public class AimCalibrationManager : MonoBehaviour
         UpdateInstructions();
     }
 
+    // Punto in cui la parabola di lancio incrocia il piano del bersaglio.
     bool TryComputeTargetPlaneIntersection(Vector3 launchPosition, Vector3 initialVelocity, out Vector3 predictedPoint)
     {
-        // Stesso calcolo di ArrowAimController (che usa anche la gravita' regolabile).
+        // Stesso calcolo di ArrowAimController, se disponibile.
         if (ArrowAimController.Instance != null)
         {
             return ArrowAimController.Instance.TryPredictImpact(launchPosition, initialVelocity, out predictedPoint);
@@ -233,6 +224,7 @@ public class AimCalibrationManager : MonoBehaviour
         return true;
     }
 
+    // Fine della calibrazione: messaggio e chiusura del pannello.
     void FinishCalibration(bool converged)
     {
         IsCalibrating = false;

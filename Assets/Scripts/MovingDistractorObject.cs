@@ -1,19 +1,15 @@
 using UnityEngine;
 
-// Muove un oggetto distrattore in linea retta da "from" a "to", in coordinate del MONDO,
-// a velocita' costante, e lo distrugge all'arrivo.
-//
-// Prima la traiettoria era espressa rispetto alla camera e ricalcolata ad ogni frame
-// (anchor.TransformPoint): l'oggetto seguiva ogni movimento della testa invece di
-// attraversare la scena. Ora i due estremi vengono decisi una sola volta, al momento della
-// comparsa (MovingDistractorSpawner), e poi restano fissi.
+// Oggetto distrattore che attraversa la scena in linea retta, a velocita' costante,
+// tra due punti fissi del mondo; si distrugge all'arrivo.
 public class MovingDistractorObject : MonoBehaviour
 {
     Vector3 from;
     Vector3 to;
-    float duration;
-    float t;
+    float duration; // secondi per percorrere il tragitto
+    float t;        // avanzamento 0..1
 
+    // Chiamato dallo spawner alla comparsa: fissa partenza, arrivo e velocita'.
     public void Init(Vector3 worldFrom, Vector3 worldTo, float speed)
     {
         from = worldFrom;
@@ -23,6 +19,7 @@ public class MovingDistractorObject : MonoBehaviour
         transform.position = from;
     }
 
+    // Avanza lungo il tragitto e si distrugge all'arrivo.
     void Update()
     {
         if (duration <= 0f)

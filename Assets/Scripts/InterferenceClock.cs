@@ -1,38 +1,21 @@
 using System;
 using UnityEngine;
 
-// =====================================================================================
-// InterferenceClock  -  orologio e numeri casuali CONDIVISI dai distrattori
-// =====================================================================================
-// Perche' esiste: per rendere l'interferenza RIPRODUCIBILE (modalita' Test) ogni distrattore
-// deve, a ogni sessione di test, rifare esattamente le stesse scelte "casuali" negli stessi
-// istanti. Per questo i distrattori non usano piu' UnityEngine.Random (un unico generatore
-// condiviso da tutto il gioco, il cui ordine di chiamata cambia da un'esecuzione all'altra) ma:
-//
-//   - un generatore PROPRIO per ciascun distrattore (CreateRandom("Audio"), ...), ricavato dal
-//     seme della sessione + il nome del distrattore: le sequenze dei vari distrattori non si
-//     disturbano tra loro;
-//   - un orologio di sessione (InterferenceClock.Time) che riparte da 0 all'inizio del test,
-//     al posto di Time.time (che dipende da quando e' stato premuto Play).
-//
-// Restart(seed, reproducible) azzera l'orologio e avvisa tutti i distrattori (OnRestart), che
-// ricreano il loro generatore e rimettono a zero timer e fasi.
-// Fuori dalla modalita' Test il seme e' casuale: i distrattori si comportano come prima.
-// =====================================================================================
+// Orologio e generatori casuali dei distrattori. A parità di seme, ogni distrattore
+// ripete le stesse scelte negli stessi istanti (interferenza riproducibile in Test e Baseline).
 public static class InterferenceClock
 {
     public static bool IsReproducible { get; private set; }
-    public static int Seed { get; private set; } = Environment.TickCount;
-
+    public static int Seed { get; private set; } = Environment.TickCount; // casuale finché non parte un test
     static float startTime;
 
-    // Secondi trascorsi dall'ultimo Restart (inizio del test).
+    // Secondi dall'ultimo Restart, cioè dall'inizio del test (Time.time conta invece dal Play).
     public static float Time => UnityEngine.Time.time - startTime;
 
+    // Avvisa i distrattori di ricreare il generatore e azzerare i timer.
     public static event Action OnRestart;
 
-    // Con "Enter Play Mode Options" (domain reload disattivato) le variabili statiche
-    // sopravvivono tra un Play e l'altro: le azzeriamo a mano.
+    // Azzera i campi statici a ogni Play (servono se il domain reload è disattivato).
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
@@ -42,6 +25,7 @@ public static class InterferenceClock
         OnRestart = null;
     }
 
+    // Inizio di un test: nuovo seme, orologio a zero, distrattori riavviati.
     public static void Restart(int seed, bool reproducible)
     {
         Seed = seed;
@@ -50,19 +34,20 @@ public static class InterferenceClock
         OnRestart?.Invoke();
     }
 
-    // Esce dalla modalita' riproducibile senza toccare lo stato dei distrattori.
+    // Fine del test: i distrattori proseguono senza essere riavviati.
     public static void EndReproducible()
     {
         IsReproducible = false;
     }
 
-    // Generatore di un singolo distrattore. Stesso seme + stesso nome = stessa sequenza.
+    // Generatore di un distrattore ("channel" = suo nome). Stesso seme + stesso nome = stessa sequenza,
+    // indipendente da quella degli altri distrattori.
     public static System.Random CreateRandom(string channel)
     {
         return new System.Random(unchecked(Seed * 31 + StableHash(channel)));
     }
 
-    // Hash FNV-1a: identico su ogni piattaforma ed esecuzione (string.GetHashCode non lo e').
+    // Hash FNV-1a: stesso risultato su ogni piattaforma ed esecuzione (string.GetHashCode no).
     static int StableHash(string text)
     {
         unchecked
@@ -78,7 +63,7 @@ public static class InterferenceClock
     }
 }
 
-// Stessi comodi metodi di UnityEngine.Random, ma su un System.Random.
+// Metodi di UnityEngine.Random riproposti su System.Random.
 public static class SystemRandomExtensions
 {
     // Float in [min, max].

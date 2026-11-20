@@ -1,25 +1,9 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// =====================================================================================
-// ScorePopupDistractor  -  il punteggio del colpo appare al centro della vista
-// =====================================================================================
-// Quando una freccia colpisce, al centro della vista compare il suo punteggio ("+8") in un
-// colore casuale: la scritta si ingrandisce gradualmente e poi si dissolve.
-//
-// Come gli altri distrattori legge i comandi SOLO da ParameterDispatcher, ma si attiva solo nei
-// gradi piu' alti: il popup compare se CurrentDistractionIntensity (attentionLevel x profilo)
-// e' almeno minIntensityToShow (0.6 di default). In pratica:
-//   Challenge (x1.6) -> da attentionLevel 0.375 in su;
-//   Standard  (x1.0) -> da attentionLevel 0.6 in su;
-//   Support   (x0.4) -> mai (al massimo arriva a 0.4).
-//
-// Sa quando c'e' un colpo grazie all'evento ScoreManager.OnShotScored.
-//
-// Visibile sia sul monitor sia nel visore: da desktop usa un Canvas Screen Space Overlay; con il
-// visore attivo lo stesso Canvas diventa World Space, agganciato davanti agli occhi (un Canvas
-// Overlay nel visore non si vedrebbe).
-// =====================================================================================
+// Distrattore: dopo ogni tiro il punteggio ("+8") compare al centro della vista, si ingrandisce e svanisce.
+// Si attiva solo con intensita' >= minIntensityToShow (di fatto in Standard e Challenge con attenzione alta).
+// Canvas Overlay sul monitor, World Space davanti agli occhi nel visore.
 public class ScorePopupDistractor : MonoBehaviour
 {
     [Header("Quando compare")]
@@ -43,19 +27,20 @@ public class ScorePopupDistractor : MonoBehaviour
 
     static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
 
+    // Stato del popup e del canvas
     Canvas canvas;
     Text popupText;
     Outline popupOutline;
     ScoreManager subscribedTo;
     bool canvasModeInitialized;
-    bool canvasIsWorldSpace;
+    bool canvasIsWorldSpace;   // true = modalita' visore
     float elapsed = -1f; // < 0 = nessun popup in corso
     Color popupColor;
 
-    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
-    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    // Generatore proprio del distrattore: con il seme di InterferenceClock le scelte sono riproducibili.
     System.Random rng = new System.Random();
 
+    // Crea il canvas e si registra per i riavvii della sequenza.
     void Start()
     {
         BuildCanvas();
@@ -63,8 +48,7 @@ public class ScorePopupDistractor : MonoBehaviour
         InterferenceClock.OnRestart += RestartSequence;
     }
 
-    // Inizio del test (o avvio): nuovo generatore dal seme (i colori dei popup si ripetono
-    // uguali, tiro dopo tiro).
+    // Inizio del test: nuovo generatore dal seme (stessi colori, tiro dopo tiro).
     void RestartSequence()
     {
         rng = InterferenceClock.CreateRandom("ScorePopup");
@@ -75,8 +59,7 @@ public class ScorePopupDistractor : MonoBehaviour
         TrySubscribe();
     }
 
-    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente il popup in
-    // corso sparisce e non ne compaiono altri.
+    // Spento dal pannello dell'operatore: il popup sparisce e non ne compaiono altri.
     void OnDisable()
     {
         if (subscribedTo != null)
@@ -94,6 +77,7 @@ public class ScorePopupDistractor : MonoBehaviour
         if (canvas != null) Destroy(canvas.gameObject);
     }
 
+    // Si iscrive all'evento dei tiri di ScoreManager.
     void TrySubscribe()
     {
         if (subscribedTo != null || ScoreManager.Instance == null) return;
@@ -101,19 +85,21 @@ public class ScorePopupDistractor : MonoBehaviour
         subscribedTo.OnShotScored += HandleShot;
     }
 
+    // Tiro registrato: avvia un popup se l'intensita' lo prevede.
     void HandleShot(int score, bool hitTarget)
     {
         if (ParameterDispatcher.Instance == null || canvas == null) return;
         float intensity = ParameterDispatcher.Instance.CurrentDistractionIntensity;
         if (intensity < minIntensityToShow) return;
 
-        // Colore casuale ma sempre vivace e leggibile (saturazione e luminosita' alte).
+        // Colore casuale ma vivace e leggibile.
         popupColor = Color.HSVToRGB(rng.Value(), rng.Range(0.75f, 1f), 1f);
         popupText.text = "+" + score;
         elapsed = 0f;
         canvas.gameObject.SetActive(true);
     }
 
+    // Anima il popup in corso: dimensione e trasparenza.
     void Update()
     {
         TrySubscribe(); // ScoreManager potrebbe essere pronto solo dopo questo componente
@@ -124,11 +110,11 @@ public class ScorePopupDistractor : MonoBehaviour
         elapsed += Time.deltaTime;
         float t = Mathf.Clamp01(elapsed / duration);
 
-        // Crescita graduale (rapida all'inizio, poi rallenta) per tutta la durata.
+        // Crescita rapida all'inizio, poi piu' lenta.
         float grow = 1f - (1f - t) * (1f - t);
         popupText.rectTransform.localScale = Vector3.one * Mathf.Lerp(startScale, endScale, grow);
 
-        // Piena fino a holdFraction, poi si dissolve fino a sparire.
+        // Pieno fino a holdFraction, poi si dissolve.
         float alpha = t < holdFraction ? 1f : 1f - Mathf.InverseLerp(holdFraction, 1f, t);
         Color c = popupColor;
         c.a = alpha;
@@ -144,6 +130,7 @@ public class ScorePopupDistractor : MonoBehaviour
 
     // ---------------- Costruzione e modalita' desktop/visore ----------------
 
+    // Canvas con il testo del popup, nascosto finche' non serve.
     void BuildCanvas()
     {
         GameObject canvasGO = new GameObject("ScorePopupCanvas", typeof(RectTransform));
@@ -181,6 +168,7 @@ public class ScorePopupDistractor : MonoBehaviour
         canvasGO.SetActive(false); // compare solo durante un popup
     }
 
+    // Passa tra Overlay (monitor) e World Space davanti alla camera (visore).
     void UpdateCanvasMode()
     {
         if (canvas == null) return;

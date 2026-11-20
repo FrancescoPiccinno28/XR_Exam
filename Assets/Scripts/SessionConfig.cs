@@ -2,40 +2,16 @@ using System;
 using System.IO;
 using UnityEngine;
 
-// =====================================================================================
-// SessionConfig  -  configurazione della sessione, letta da un file modificabile
-// =====================================================================================
-// File: Assets/StreamingAssets/SessionConfig.json (in una build: <NomeApp>_Data/StreamingAssets/).
-// Di norma i valori si inseriscono all'avvio dell'app, nella schermata iniziale sul monitor
-// (GameModeSelector, riquadro "Dati della sessione"): il file viene precompilato da li' e
-// riscritto con i valori confermati. Si puo' anche modificare con un editor di testo. Esempio:
-//
-//   {
-//     "participantId": "P01",
-//     "sessionId": "",
-//     "shotsPerSession": 10,
-//     "notes": "prima prova"
-//   }
-//
-//   participantId   codice del partecipante, nella forma P<numero> (es. P01; la schermata
-//                   iniziale non fa partire la sessione con un formato diverso): ogni riga dei log, e la cartella
-//                   Logs/Sessions/<participantId>/ che raccoglie tutte le sue sessioni
-//   sessionId       codice della sessione; vuoto = numerazione automatica (Session1, Session2, ...
-//                   per quel partecipante). Se indicato, la cartella si chiama Session_<sessionId>
-//   shotsPerSession numero di tiri della sessione; 0 o negativo = nessun limite (la sessione si
-//                   chiude quando si chiude l'app)
-//   notes           testo libero, copiato nel file _SessionInfo.json della sessione
-//
-// Se il file manca viene creato con i valori predefiniti. Documentazione completa:
-// Documentazione/Formato_Log_e_Configurazione.md
-// =====================================================================================
+// Dati della sessione, salvati in StreamingAssets/SessionConfig.json.
+// Si inseriscono all'avvio nella schermata iniziale (GameModeSelector), che li riscrive nel file.
+// Formato dei campi: Documentazione/Formato_Log_e_Configurazione.md.
 [Serializable]
 public class SessionConfig
 {
-    public string participantId = "P00";
-    public string sessionId = "";
-    public int shotsPerSession = -1;
-    public string notes = "";
+    public string participantId = "P00";  // formato P<numero>; nome della cartella dei log
+    public string sessionId = "";          // vuoto = numerazione automatica (Session1, Session2, ...)
+    public int shotsPerSession = -1;       // <= 0 = nessun limite di tiri
+    public string notes = "";              // testo libero, copiato in _SessionInfo.json
 
     public const string FileName = "SessionConfig.json";
 
@@ -43,11 +19,13 @@ public class SessionConfig
 
     public bool HasShotLimit => shotsPerSession > 0;
 
+    // Legge il file. Se manca lo crea con i valori predefiniti; se non e' valido usa i predefiniti.
     public static SessionConfig Load()
     {
         string path = FilePath;
         SessionConfig config = new SessionConfig();
 
+        // File assente: lo crea
         if (!File.Exists(path))
         {
             try
@@ -63,6 +41,7 @@ public class SessionConfig
             return config;
         }
 
+        // Lettura del JSON
         try
         {
             JsonUtility.FromJsonOverwrite(File.ReadAllText(path), config);

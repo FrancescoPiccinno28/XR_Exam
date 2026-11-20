@@ -5,13 +5,8 @@ using UnityEngine.UI;
 using UnityEngine.Events;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
-// Schermata iniziale sul MONITOR (Screen Space Overlay: nel visore non si vede), usata
-// dall'operatore:
-//   - a sinistra i DATI DELLA SESSIONE (ID partecipante, ID sessione, tiri, note): si
-//     inseriscono solo al primo avvio dell'app, precompilati da SessionConfig.json e salvati li'
-//     alla conferma; nelle sessioni successive della stessa esecuzione sono mostrati in sola
-//     lettura (per cambiarli si riavvia l'app);
-//   - a destra il tipo di sfida e la modalita': premendo una modalita' la sessione inizia.
+// Schermata iniziale dell'operatore (solo monitor): a sinistra i dati della sessione, inseriti
+// solo al primo avvio e poi in sola lettura; a destra tipo di sfida e modalita', che avvia la sessione.
 
 
 public class GameModeSelector : MonoBehaviour
@@ -20,7 +15,7 @@ public class GameModeSelector : MonoBehaviour
     public static GameModeSelector Instance { get; private set; }
 
     GameObject menuCanvasGO;
-    AttentionProfile pendingChallengeType= AttentionProfile.Standard;
+    AttentionProfile pendingChallengeType= AttentionProfile.Standard; // sfida scelta, applicata all'avvio
     Image supportButtonBg;
     Image standardButtonBg;
     Image challengeButtonBg;
@@ -34,8 +29,7 @@ public class GameModeSelector : MonoBehaviour
 
     static Font UiFont => Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-    // true mentre l'operatore sta scrivendo in un campo di testo: le scorciatoie da tastiera
-    // (es. T del pannello di taratura) vanno ignorate.
+    // true mentre l'operatore scrive in un campo: le scorciatoie da tastiera vanno ignorate.
     public static bool IsTypingInField
     {
         get
@@ -47,6 +41,7 @@ public class GameModeSelector : MonoBehaviour
         }
     }
 
+    // Colori dell'interfaccia
     static readonly Color CardColor = new Color(0.13f, 0.14f, 0.17f, 1f);
     static readonly Color DividerColor = new Color(1f, 1f, 1f, 0.15f);
     static readonly Color AccentColor = new Color(0.55f, 0.75f, 1f);
@@ -56,6 +51,7 @@ public class GameModeSelector : MonoBehaviour
     static readonly Color SelectedColor = new Color(0.2f, 0.75f, 0.35f, 0.95f);
     static readonly Color UnselectedColor = new Color(0.3f, 0.3f, 0.3f, 0.85f);
 
+    // Creato dopo il caricamento della scena.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
     {
@@ -70,14 +66,14 @@ public class GameModeSelector : MonoBehaviour
         BuildMenu();
     }
 
-    // Riapre la schermata iniziale per una nuova sessione (pulsante "NUOVA SESSIONE" a fine
-    // sessione): l'arco resta bloccato finche' non si sceglie di nuovo la modalita'.
+    // Riapre la schermata per una nuova sessione (pulsante NUOVA SESSIONE): l'arco resta bloccato fino alla scelta.
     public static void ShowMenuAgain()
     {
         if (Instance == null) return;
         GameStarted = false;
         if (Instance.menuCanvasGO == null) Instance.BuildMenu();
     }
+    // Costruisce la schermata: sfondo scuro e una scheda centrata a due colonne.
     void BuildMenu()
     {
         EnsureEventSystem();
@@ -102,9 +98,7 @@ public class GameModeSelector : MonoBehaviour
         Image overlayImage= overlay.AddComponent<Image>();
         overlayImage.color = new Color(0f,0f,0f,0.93f);
 
-        // Una sola scheda centrata, con due colonne: a sinistra i dati della sessione, a destra
-        // sfida e modalita'. E' larga 1140 px (su 1920 di riferimento), quindi resta lontana dal
-        // pannello dei distrattori, che sta sul bordo sinistro dello schermo.
+        // Scheda centrata larga 1140 px: resta lontana dal pannello dei distrattori a sinistra.
         GameObject card = new GameObject("MenuCard", typeof(RectTransform));
         card.transform.SetParent(menuCanvasGO.transform, false);
         RectTransform cardRect = card.GetComponent<RectTransform>();
@@ -166,7 +160,7 @@ public class GameModeSelector : MonoBehaviour
 
     // ---------------- Dati della sessione ----------------
 
-    // Le coordinate delle colonne sono relative al loro centro (colonna alta 800, centrata nella scheda).
+    // Colonna dei dati di sessione (coordinate relative al centro della colonna).
     void BuildSessionPanel(RectTransform column)
     {
         participantField = sessionIdField = shotsField = notesField = null;
@@ -225,6 +219,7 @@ public class GameModeSelector : MonoBehaviour
 
     // ---------------- Elementi grafici di supporto ----------------
 
+    // Contenitore di una colonna della scheda.
     RectTransform CreateColumn(RectTransform card, string name, float x)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
@@ -236,6 +231,7 @@ public class GameModeSelector : MonoBehaviour
         return rect;
     }
 
+    // Titolo di sezione della colonna.
     void CreateSectionTitle(RectTransform column, string text)
     {
         Text title = CreateLabel(column, "SectionTitle", new Vector2(0f, 255f), new Vector2(440f, 34f), 22, text);
@@ -244,6 +240,7 @@ public class GameModeSelector : MonoBehaviour
         title.color = AccentColor;
     }
 
+    // Riga "etichetta: valore" del riepilogo in sola lettura.
     void CreateSummaryRow(RectTransform column, float y, string label, string value)
     {
         Text l = CreateLabel(column, "SummaryLabel", new Vector2(-120f, y), new Vector2(220f, 40f), 18, label);
@@ -256,6 +253,7 @@ public class GameModeSelector : MonoBehaviour
         v.verticalOverflow = VerticalWrapMode.Truncate;
     }
 
+    // Rettangolo pieno (linee di separazione).
     void CreateRect(Transform parent, string name, Vector2 anchoredPos, Vector2 size, Color color)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
@@ -269,7 +267,7 @@ public class GameModeSelector : MonoBehaviour
         image.raycastTarget = false;
     }
 
-    // Legge i campi: se validi li passa a SessionManager (che li salva su file) e restituisce true.
+    // Valida i campi; se corretti li passa a SessionManager, che li salva su file.
     bool TryConfirmSessionData()
     {
         if (participantField == null) return true; // campi non mostrati: dati gia' confermati
@@ -308,11 +306,13 @@ public class GameModeSelector : MonoBehaviour
         return true;
     }
 
+    // Messaggio di errore sotto i campi.
     void ShowSessionError(string message)
     {
         if (sessionErrorText != null) sessionErrorText.text = message;
     }
 
+    // Etichetta sopra un campo.
     void CreateFieldLabel(Transform parent, Vector2 anchoredPos, string text)
     {
         Text label = CreateLabel(parent, "Label", anchoredPos, new Vector2(440f, 26f), 17, text);
@@ -320,6 +320,7 @@ public class GameModeSelector : MonoBehaviour
         label.color = new Color(0.9f, 0.9f, 0.92f);
     }
 
+    // Campo di testo con segnaposto.
     InputField CreateInputField(Transform parent, string name, Vector2 anchoredPos, float height, string value,
                                 string placeholder, InputField.ContentType contentType, bool multiLine, int maxChars)
     {
@@ -351,6 +352,7 @@ public class GameModeSelector : MonoBehaviour
         return field;
     }
 
+    // Testo interno di un campo (valore o segnaposto).
     Text CreateFieldText(Transform parent, string name, Color color, FontStyle style, bool multiLine)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
@@ -373,14 +375,14 @@ public class GameModeSelector : MonoBehaviour
         return text;
     }
 
-    // Senza EventSystem la UI non riceve ne' click ne' testo. XRUIInputModule gestisce mouse,
-    // tastiera e laser dei controller (lo stesso che crea AimTuningPanel se manca).
+    // Senza EventSystem la UI non riceve click e testo; XRUIInputModule gestisce mouse, tastiera e laser.
     static void EnsureEventSystem()
     {
         if (FindAnyObjectByType<EventSystem>() != null) return;
         new GameObject("EventSystem", typeof(EventSystem), typeof(XRUIInputModule));
     }
 
+    // Sfida scelta con i pulsanti Support / Standard / Challenge.
     void SelectChallengeType(AttentionProfile profile)
     {
         pendingChallengeType = profile;
@@ -392,9 +394,10 @@ public class GameModeSelector : MonoBehaviour
         if (standardButtonBg != null) standardButtonBg.color = (pendingChallengeType == AttentionProfile.Standard) ? SelectedColor : UnselectedColor;
         if (challengeButtonBg != null) challengeButtonBg.color = (pendingChallengeType == AttentionProfile.Challenge) ? SelectedColor : UnselectedColor;
     }
+    // Avvio della modalita' scelta: conferma dati, imposta profilo e modalita', avvia la sessione.
     void StartGame(PlayerStateController.AttentionMode mode)
     {
-        // Primo avvio: i dati della sessione devono essere validi prima di iniziare.
+        // Al primo avvio i dati della sessione devono essere validi.
         if (!TryConfirmSessionData()) return;
 
          if (AdaptivePolicyManager.Instance != null)
@@ -409,7 +412,7 @@ public class GameModeSelector : MonoBehaviour
 
         GameStarted = true;
 
-        // La sessione (e i suoi file di log) inizia qui, con condizione e profilo gia' impostati.
+        // Da qui inizia la sessione e partono i log.
         if (SessionManager.Instance != null)
         {
             SessionManager.Instance.StartSession();
@@ -421,6 +424,7 @@ public class GameModeSelector : MonoBehaviour
         }
     }
 
+    // Testo centrato in un rettangolo.
     Text CreateLabel(Transform parent, string name, Vector2 anchoredPos, Vector2 size, int fontSize, string text)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
@@ -441,6 +445,7 @@ public class GameModeSelector : MonoBehaviour
         return label;
     }
 
+        // Pulsante grande di una modalita'.
         Button CreateButton(Transform parent, string name, Vector2 anchoredPos, string label, UnityAction onClick)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
@@ -475,6 +480,7 @@ public class GameModeSelector : MonoBehaviour
         return button;
     }
 
+    // Pulsante piccolo per la scelta della sfida.
     Image CreateSmallToggleButton(Transform parent, string name, Vector2 anchoredPos, string label, UnityAction onClick)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));

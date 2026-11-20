@@ -2,6 +2,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
+// Riceve l'output della policy e rende disponibili i valori correnti ai componenti della scena.
+// Gestisce anche i volumi URP di sfocatura (Depth of Field) e vignettatura.
 public class ParameterDispatcher : MonoBehaviour
 {
     public static ParameterDispatcher Instance { get;private set; }
@@ -12,6 +14,7 @@ public class ParameterDispatcher : MonoBehaviour
     public float blurEndDistance = 17f;
     public float maxBlurRadius = 1.2f;
     
+    // Valori correnti, letti da distrattori e aiuti
     public float CurrentBlurWeight { get; private set; }
     public float CurrentDistractionIntensity { get; private set; }
 
@@ -32,18 +35,15 @@ public class ParameterDispatcher : MonoBehaviour
     Volume peripheralVolume;
     Vignette vignette;
 
-    // Interruttori dell'operatore (DistractorControlPanel): accendono/spengono l'effetto senza
-    // toccare la policy. Un Volume disattivato non contribuisce piu' all'immagine.
+    // Interruttori dell'operatore (DistractorControlPanel): spengono l'effetto senza toccare la policy.
     public bool BlurEnabled
     {
         get { return focusVolume == null || focusVolume.enabled; }
         set { if (focusVolume != null) focusVolume.enabled = value; }
     }
 
-    // Sospende la sfocatura senza toccare policy e log (CurrentBlurWeight resta il valore
-    // deciso dalla policy). Usato da SessionManager mentre e' visibile il pannello di fine
-    // sessione: il Canvas World Space e' trasparente e non scrive la profondita', quindi il
-    // Depth of Field lo sfocherebbe insieme alla scena che sta dietro.
+    // Sospende la sfocatura senza cambiare CurrentBlurWeight. Usato a fine sessione: il pannello
+    // nel visore e' trasparente e il Depth of Field lo sfocherebbe insieme alla scena.
     public bool BlurSuspended
     {
         get { return blurSuspended; }
@@ -55,6 +55,7 @@ public class ParameterDispatcher : MonoBehaviour
     }
     bool blurSuspended;
 
+    // Peso del volume di sfocatura: 0 se sospesa.
     void ApplyBlurWeight()
     {
         if (focusVolume != null) focusVolume.weight = blurSuspended ? 0f : CurrentBlurWeight;
@@ -66,6 +67,7 @@ public class ParameterDispatcher : MonoBehaviour
         set { if (peripheralVolume != null) peripheralVolume.enabled = value; }
     }
     
+    // Creato dopo il caricamento della scena e mantenuto tra le scene.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
     {
@@ -91,11 +93,12 @@ public class ParameterDispatcher : MonoBehaviour
         if (AdaptivePolicyManager.Instance != null)
         {
             AdaptivePolicyManager.Instance.OnAdaptiveOutputUpdated += Apply;
-            //sincronizza con l'ultimo output già calcolato
+            // sincronizza con l'ultimo output gia' calcolato
             Apply(AdaptivePolicyManager.Instance.CurrentOutput);
         }
     }
 
+    // Nuovo output dalla policy: memorizza i valori e aggiorna i volumi.
     void Apply(AdaptiveOutput output)
     {
         CurrentProfile = output.profile;
@@ -116,6 +119,7 @@ public class ParameterDispatcher : MonoBehaviour
     }
     
 
+    // Il post-processing deve essere attivo sulla camera principale.
     void EnsurePostProcessingOnMainCamera()
     {
         Camera cam = Camera.main;
@@ -127,6 +131,7 @@ public class ParameterDispatcher : MonoBehaviour
         }
     }
 
+    // Volume globale con Depth of Field gaussiano oltre blurStartDistance; il peso lo regola la policy.
     void SetupFocusVolume()
     {
         GameObject volumeGO = new GameObject("Focus Blur Volume");
@@ -154,6 +159,7 @@ public class ParameterDispatcher : MonoBehaviour
         
         focusVolume.profile = profile;
     }
+        // Volume globale con vignettatura nera; l'intensita' la regola la policy.
         void SetupPeripheralVolume()
     {
         GameObject volumeGO = new GameObject("Peripheral Attenuation Volume");

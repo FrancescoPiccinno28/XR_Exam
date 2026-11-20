@@ -5,6 +5,8 @@ using System.Globalization;
 using System.Collections.Generic;
 using System.IO;
 
+// Sorgente dello stato da file CSV (tempo, focus, carico, confidence).
+// Presente ma non usata dalle modalita' attuali.
 public class TestSequenceUserStateProvider : MonoBehaviour, IUserStateProvider
 {
     public static TestSequenceUserStateProvider Instance{get; private set;}
@@ -21,6 +23,7 @@ public class TestSequenceUserStateProvider : MonoBehaviour, IUserStateProvider
     public int currentSampleIndex = -1;
     public float playbackElapsedSeconds;
 
+    // Un campione della sequenza: istante (s dall'inizio) e valori dello stato.
     struct TestSample
     {
         public float timeOffsetSeconds;
@@ -29,6 +32,7 @@ public class TestSequenceUserStateProvider : MonoBehaviour, IUserStateProvider
         public float confidence;
     }
     readonly List<TestSample> samples= new List<TestSample>();
+    // Creato all'avvio, prima della scena, e mantenuto tra le scene.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Bootstrap()
     {
@@ -50,6 +54,7 @@ public class TestSequenceUserStateProvider : MonoBehaviour, IUserStateProvider
         LoadSequence();
     }
 
+     // Legge i campioni da StreamingAssets/<sequenceFileName>.
      void LoadSequence()
     {
         string path = Path.Combine(Application.streamingAssetsPath, sequenceFileName);
@@ -99,6 +104,7 @@ public class TestSequenceUserStateProvider : MonoBehaviour, IUserStateProvider
             Debug.LogWarning($"[TestSequenceUserStateProvider] Errore lettura sequenza: {e.Message}");
         }
     }
+    // Applica i campioni quando arriva il loro istante; a fine file riparte se loop.
     void Update()
     {
         if(!sequenceLoaded || samples.Count == 0) return;
@@ -117,6 +123,7 @@ public class TestSequenceUserStateProvider : MonoBehaviour, IUserStateProvider
             ApplySample(nextIndex);
         }
     }
+    // Rende corrente il campione index e avvisa la policy.
     void ApplySample(int index)
     {
         currentSampleIndex = index;
@@ -124,6 +131,7 @@ public class TestSequenceUserStateProvider : MonoBehaviour, IUserStateProvider
         CurrentState = UserState.Now(s.focus,s.cognitiveLoad,s.confidence);
         OnStateUpdated?.Invoke(CurrentState);
     }
+    // Riparte dal primo campione.
     public void RestartSequence()
     {
         playbackElapsedSeconds = 0f;

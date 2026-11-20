@@ -2,28 +2,10 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// =====================================================================================
-// StadiumGenerator  -  spalti con pubblico dietro al bersaglio (scenografia)
-// =====================================================================================
-// Costruisce DA CODICE, all'avvio (Play e build), una tribuna ad arco ALLE SPALLE DEL
-// BERSAGLIO, aperta verso chi tira:
-//   - gradoni curvi in cemento, con parapetto frontale colorato e muro di coronamento in alto;
-//   - settori di sedili colorati separati da corridoi (scale);
-//   - pubblico seduto (e qualcuno in piedi, alcuni con le braccia alzate), con vestiti,
-//     carnagioni e cappellini diversi;
-//   - due torri faro ai lati.
-//
-// Nella scena c'e' solo l'oggetto "Spalti" con questo componente: forma, numero di file,
-// occupazione e colori si cambiano dall'Inspector. Mesh e materiali vengono creati in
-// memoria in Awake (sotto "Spalti": Struttura, Sedili, Pubblico, Torri faro) e distrutti con
-// l'oggetto; non vengono salvati nella scena ne' come asset. In Edit mode quindi gli spalti
-// non si vedono: compaiono premendo Play.
-//
-// E' solo scenografia: nessun collider (frecce, laser e distrattori non lo "vedono"), nessuna
-// animazione (identico in tutte le condizioni) e pubblico generato da un seme fisso.
-// Tutto e' riunito in poche mesh (una per colore): poche draw call anche con centinaia di
-// spettatori. Il pubblico non proietta ombre.
-// =====================================================================================
+// Scenografia: tribuna ad arco con pubblico dietro al bersaglio, generata da codice in Awake.
+// Nella scena c'e' solo l'oggetto "Spalti"; forma e colori si regolano dall'Inspector.
+// Nessun collider, nessuna animazione, pubblico da seme fisso; una mesh per colore (poche draw call).
+// In Edit mode non e' visibile: compare in Play e nella build.
 [DisallowMultipleComponent]
 public class StadiumGenerator : MonoBehaviour
 {
@@ -96,7 +78,7 @@ public class StadiumGenerator : MonoBehaviour
     public Color lampColor = new Color(1f, 0.95f, 0.82f);
 
     [Header("Stato (sola lettura)")]
-    [SerializeField] float effectiveInnerRadius;
+    [SerializeField] float effectiveInnerRadius; // raggio usato davvero (puo' crescere con autoPlace)
     [SerializeField] int seatCount;
     [SerializeField] int spectatorCount;
 
@@ -111,10 +93,8 @@ public class StadiumGenerator : MonoBehaviour
         public bool castShadows;
     }
 
-    // ---------------------------------------------------------------------------------
-    // Generazione a runtime
-    // ---------------------------------------------------------------------------------
-    readonly List<Object> runtimeAssets = new List<Object>();
+    // ---------------- Generazione a runtime ----------------
+    readonly List<Object> runtimeAssets = new List<Object>(); // mesh e materiali creati, da distruggere
     bool generated;
 
     void Awake()
@@ -122,6 +102,7 @@ public class StadiumGenerator : MonoBehaviour
         Generate();
     }
 
+    // Distrugge mesh e materiali creati a runtime.
     void OnDestroy()
     {
         foreach (Object asset in runtimeAssets)
@@ -176,7 +157,7 @@ public class StadiumGenerator : MonoBehaviour
         }
     }
 
-    // Calcola posizione (se autoPlace) e genera tutte le mesh.
+    // Posiziona la tribuna (se autoPlace) e genera le mesh, una per colore.
     public List<Part> BuildParts()
     {
         if (autoPlace) AutoPlace();
@@ -202,6 +183,7 @@ public class StadiumGenerator : MonoBehaviour
         return parts;
     }
 
+    // Categoria (oggetto contenitore) di un gruppo di mesh, dal suo nome.
     static string CategoryOf(string key)
     {
         if (key.StartsWith("seat")) return "Sedili";
@@ -214,9 +196,8 @@ public class StadiumGenerator : MonoBehaviour
     public int SpectatorCount => spectatorCount;
     public float EffectiveInnerRadius => effectiveInnerRadius;
 
-    // ---------------------------------------------------------------------------------
-    // Posizionamento automatico
-    // ---------------------------------------------------------------------------------
+    // ---------------- Posizionamento automatico ----------------
+    // Centro dell'arco sul bersaglio, a quota del terreno, aperto verso chi tira e dietro al Backdrop.
     void AutoPlace()
     {
         effectiveInnerRadius = innerRadius;
@@ -229,7 +210,7 @@ public class StadiumGenerator : MonoBehaviour
             GameObject face = GameObject.FindWithTag("TargetFace");
             if (face != null) target = face.transform.root;
         }
-        if (target == null) return; // nessun bersaglio: resta dove l'hai messo
+        if (target == null) return; // nessun bersaglio: resta dov'e'
 
         // Direzione "giocatore -> bersaglio" sul piano orizzontale.
         Vector3 shooter = Camera.main != null ? Camera.main.transform.position : target.position - Vector3.forward * 18f;
@@ -264,19 +245,18 @@ public class StadiumGenerator : MonoBehaviour
         }
     }
 
-    // ---------------------------------------------------------------------------------
-    // Costruzione
-    // ---------------------------------------------------------------------------------
-    // Tutta la geometria e' costruita nello spazio locale di questo oggetto: centro dell'arco
-    // all'origine, a terra; l'arco e' centrato sull'asse +Z (lontano dal giocatore).
+    // ---------------- Costruzione ----------------
+    // Geometria nello spazio locale: centro dell'arco all'origine, a terra, arco centrato su +Z.
 
     const float ParapetThickness = 0.15f;
     const float ParapetHeight = 0.9f;
     const float RimHeight = 1.1f;
     const float RimThickness = 0.3f;
 
+    // Mesh in costruzione, una per colore (chiave = nome del gruppo)
     readonly Dictionary<string, Group> groups = new Dictionary<string, Group>();
 
+    // Geometria di un colore con le sue opzioni di rendering.
     class Group
     {
         public MeshBuilder builder = new MeshBuilder();
@@ -285,6 +265,7 @@ public class StadiumGenerator : MonoBehaviour
         public bool castShadows;
     }
 
+    // Mesh del gruppo "key", creata al primo uso.
     MeshBuilder G(string key, Color color, bool castShadows = true, bool unlit = false)
     {
         if (!groups.TryGetValue(key, out Group g))
@@ -295,16 +276,19 @@ public class StadiumGenerator : MonoBehaviour
         return g.builder;
     }
 
+    // Punto sull'arco: angolo theta, raggio r, altezza y.
     static Vector3 Polar(float theta, float r, float y)
     {
         return new Vector3(Mathf.Sin(theta) * r, y, Mathf.Cos(theta) * r);
     }
 
+    // Direzione orizzontale dal centro verso l'angolo theta.
     static Vector3 Radial(float theta)
     {
         return new Vector3(Mathf.Sin(theta), 0f, Mathf.Cos(theta));
     }
 
+    // Costruisce struttura, testate, sedili con pubblico e torri faro.
     void Build()
     {
         if (effectiveInnerRadius <= 0f) effectiveInnerRadius = innerRadius;
@@ -345,7 +329,7 @@ public class StadiumGenerator : MonoBehaviour
         foreach (var s in segments)
         {
             MeshBuilder mb = G(s.key, s.color);
-            // Normale nel piano (r, y): (-dy, dr) -> verso il pubblico/alto per le facce viste.
+            // Normale nel piano (r, y): (-dy, dr).
             Vector2 d = s.b - s.a;
             Vector2 n2 = new Vector2(-d.y, d.x).normalized;
             for (int i = 0; i < arcSteps; i++)
@@ -426,13 +410,14 @@ public class StadiumGenerator : MonoBehaviour
         }
     }
 
+    // Rettangolo verticale sul lato di un gradone (testate).
     void AddCapRect(MeshBuilder mb, float theta, float r1, float r2, float height, Vector3 normal)
     {
         mb.Quad(Polar(theta, r1, 0f), Polar(theta, r2, 0f), Polar(theta, r2, height), Polar(theta, r1, height),
                 normal, normal, normal, normal);
     }
 
-    // Sedile: piedistallo, seduta, schienale. "rot" guarda verso il centro dell'arco.
+    // Sedile: piedistallo, seduta e schienale; rot guarda verso il centro dell'arco.
     static void AddSeat(MeshBuilder mb, Vector3 pos, Quaternion rot)
     {
         mb.Box(pos + rot * new Vector3(0f, 0.19f, -0.02f), new Vector3(0.12f, 0.38f, 0.28f), rot);
@@ -440,7 +425,7 @@ public class StadiumGenerator : MonoBehaviour
         mb.Box(pos + rot * new Vector3(0f, 0.68f, -0.2f), new Vector3(0.46f, 0.45f, 0.06f), rot);
     }
 
-    // Spettatore stilizzato: gambe, busto, braccia, testa e, a volte, un cappellino.
+    // Spettatore stilizzato: gambe, busto, braccia, testa, a volte cappellino; seduto o in piedi.
     void AddSpectator(System.Random rng, Vector3 seatPos, Quaternion faceCenter)
     {
         Color clothes = Pick(rng, clothesColors, Color.gray);
@@ -496,30 +481,31 @@ public class StadiumGenerator : MonoBehaviour
         }
     }
 
-    // Posizione relativa al sedile (x destra, y su, z verso il centro), scalata -> spazio locale.
+    // Punto relativo al sedile (x destra, y su, z verso il centro), scalato, in spazio locale.
     static Vector3 L(Vector3 seatPos, Quaternion rot, float scale, float x, float y, float z)
     {
         return seatPos + rot * (new Vector3(x, y, z) * scale);
     }
 
+    // Dimensioni scalate.
     static Vector3 Sz(float scale, float x, float y, float z)
     {
         return new Vector3(x, y, z) * scale;
     }
 
+    // Colore casuale dalla palette (fallback se vuota).
     static Color Pick(System.Random rng, Color[] palette, Color fallback)
     {
         return palette != null && palette.Length > 0 ? palette[rng.Next(palette.Length)] : fallback;
     }
 
+    // Chiave del gruppo di mesh per un colore.
     static string ColorKey(Color c)
     {
         return ColorUtility.ToHtmlStringRGB(c);
     }
 
-    // ---------------------------------------------------------------------------------
-    // Costruttore di mesh minimale (quad, scatole, sfere low-poly)
-    // ---------------------------------------------------------------------------------
+    // ---------------- Costruttore di mesh (quad, scatole, sfere low-poly) ----------------
     class MeshBuilder
     {
         readonly List<Vector3> vertices = new List<Vector3>();
@@ -528,8 +514,7 @@ public class StadiumGenerator : MonoBehaviour
 
         public int VertexCount => vertices.Count;
 
-        // Quad a-b-c-d (in ordine attorno al bordo). L'ordine dei triangoli viene scelto in
-        // modo che la faccia visibile sia quella dalla parte delle normali.
+        // Quad a-b-c-d; i triangoli sono orientati in modo che la faccia visibile sia dal lato delle normali.
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd)
         {
             int i = vertices.Count;
@@ -549,12 +534,14 @@ public class StadiumGenerator : MonoBehaviour
             }
         }
 
+        // Faccia di una scatola centrata in center.
         void Face(Vector3 center, Vector3 axisA, Vector3 axisB, Vector3 normal)
         {
             Quad(center - axisA - axisB, center - axisA + axisB, center + axisA + axisB, center + axisA - axisB,
                  normal, normal, normal, normal);
         }
 
+        // Scatola orientata (6 facce).
         public void Box(Vector3 center, Vector3 size, Quaternion rot)
         {
             Vector3 r = rot * Vector3.right * (size.x * 0.5f);
@@ -586,11 +573,13 @@ public class StadiumGenerator : MonoBehaviour
             }
         }
 
+        // Direzione sulla sfera per gli angoli u (longitudine) e v (latitudine).
         static Vector3 Dir(float u, float v)
         {
             return new Vector3(Mathf.Sin(v) * Mathf.Cos(u), Mathf.Cos(v), Mathf.Sin(v) * Mathf.Sin(u));
         }
 
+        // Converte i dati in una Mesh (indici a 32 bit oltre 65000 vertici).
         public Mesh ToMesh(string name)
         {
             Mesh mesh = new Mesh { name = name };

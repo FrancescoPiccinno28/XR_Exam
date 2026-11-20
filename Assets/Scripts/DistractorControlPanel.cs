@@ -5,22 +5,10 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
-// =====================================================================================
-// DistractorControlPanel  -  scheda dell'operatore per scegliere i distrattori attivi
-// =====================================================================================
-// Pannello a sinistra dello schermo, con una spunta per ogni tipo di distrattore. Serve a chi
-// sta al computer mentre un'altra persona indossa il visore: il pannello e' in "Screen Space -
-// Overlay", quindi compare sul monitor (anche durante l'uso del visore, nella finestra Game) ma
-// NON dentro il visore.
-//
-// Il pannello decide solo SE un distrattore e' acceso. Quanto e' forte e con che ritmo continua
-// a deciderlo la policy (attentionLevel + profilo), come prima. Togliere la spunta:
-//  - a un distrattore (luci, oggetti, notifiche, sfondo): ne disattiva il componente, che nel
-//    suo OnDisable() spegne l'effetto;
-//  - a sfocatura o vignettatura: spegne il relativo Volume in ParameterDispatcher.
-//
-// Viene creato da PlayerStateController (SetupDistractors), che gli passa i distrattori con Init().
-// =====================================================================================
+// Pannello dell'operatore (solo monitor) con una spunta per ogni distrattore.
+// Decide solo se un distrattore e' acceso: l'intensita' resta alla policy.
+// Spegnere un distrattore ne disattiva il componente; sfocatura e vignettatura spengono il Volume.
+// Creato da PlayerStateController, che gli passa i distrattori con Init().
 public class DistractorControlPanel : MonoBehaviour
 {
     const float PanelWidth = 330f;
@@ -39,9 +27,10 @@ public class DistractorControlPanel : MonoBehaviour
     RectTransform panelRect;
     Font font;
     float cursorY;
-    readonly List<Action> refreshers = new List<Action>();
-    readonly List<Action<bool>> setters = new List<Action<bool>>();
+    readonly List<Action> refreshers = new List<Action>();     // aggiornano le spunte dallo stato reale
+    readonly List<Action<bool>> setters = new List<Action<bool>>(); // usati da "Tutti attivi" / "Nessuno"
 
+    // Riceve i distrattori creati da PlayerStateController.
     public void Init(PeripheralLightDistractor peripheralLights, MovingDistractorSpawner movingSpawner,
                      NotificationDistractor notifications, BackdropColorDistractor backdropColor,
                      TargetFadeDistractor targetFade, AudioDistractor audioDistractor,
@@ -70,11 +59,10 @@ public class DistractorControlPanel : MonoBehaviour
 
     void Update()
     {
-        // Le spunte riflettono sempre lo stato reale (anche se cambiato da Inspector o da codice).
+        // Le spunte riflettono lo stato reale dei distrattori.
         foreach (Action refresh in refreshers) refresh();
 
-        // Dopo un click deseleziona il controllo: altrimenti la barra spaziatrice (che da desktop
-        // tira) lo "premerebbe" di nuovo.
+        // Dopo un click deseleziona il controllo, altrimenti SPAZIO (tiro da desktop) lo ripremerebbe.
         EventSystem es = EventSystem.current;
         if (es != null && es.currentSelectedGameObject != null && canvasGO != null
             && es.currentSelectedGameObject.transform.IsChildOf(canvasGO.transform))
@@ -85,6 +73,7 @@ public class DistractorControlPanel : MonoBehaviour
 
     // ---------------- Costruzione ----------------
 
+    // Canvas Overlay con titolo, una riga per distrattore e i pulsanti finali.
     void BuildPanel()
     {
         canvasGO = new GameObject("DistractorControlCanvas", typeof(RectTransform));
@@ -102,7 +91,7 @@ public class DistractorControlPanel : MonoBehaviour
         GameObject panel = new GameObject("DistractorPanel", typeof(RectTransform));
         panel.transform.SetParent(canvasGO.transform, false);
         panelRect = panel.GetComponent<RectTransform>();
-        // A sinistra, a meta' altezza: libero sia dal punteggio (in alto) sia dalla legenda (in basso).
+        // A sinistra, a meta' altezza, lontano da punteggio e legenda.
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(0f, 0.5f);
         panelRect.pivot = new Vector2(0f, 0.5f);
         panelRect.anchoredPosition = new Vector2(20f, 0f);
@@ -136,13 +125,14 @@ public class DistractorControlPanel : MonoBehaviour
         panelRect.sizeDelta = new Vector2(PanelWidth, -cursorY + Margin);
     }
 
-    // code = nome breve usato nei log (Events.csv, colonna ActiveDistractors di Shots.csv).
+    // Riga per un distrattore-componente. code = nome usato nei log.
     void AddComponentToggle(string label, string code, Behaviour distractor)
     {
         if (distractor == null) return; // distrattore non presente: nessuna riga
         AddToggle(label, code, () => distractor.enabled, v => distractor.enabled = v);
     }
 
+    // Accende o spegne tutti i distrattori.
     void SetAll(bool value)
     {
         foreach (Action<bool> set in setters) set(value);
@@ -150,6 +140,7 @@ public class DistractorControlPanel : MonoBehaviour
 
     // ---------------- Righe ----------------
 
+    // Nuova riga sotto la precedente.
     RectTransform NewRow(string name, float height)
     {
         GameObject row = new GameObject(name, typeof(RectTransform));
@@ -172,6 +163,7 @@ public class DistractorControlPanel : MonoBehaviour
         text.alignment = TextAnchor.MiddleLeft;
     }
 
+    // Riga con spunta: ogni cambio viene applicato e registrato in Events.csv.
     void AddToggle(string label, string code, Func<bool> get, Action<bool> set)
     {
         RectTransform row = NewRow("Toggle " + label, RowHeight);
@@ -226,6 +218,7 @@ public class DistractorControlPanel : MonoBehaviour
         });
     }
 
+    // Pulsanti affiancati sulla stessa riga.
     void AddButtons(params (string label, Action onClick)[] buttons)
     {
         RectTransform row = NewRow("Pulsanti", 32f);
@@ -267,8 +260,7 @@ public class DistractorControlPanel : MonoBehaviour
         text.raycastTarget = false;
     }
 
-    // La scena non ha un EventSystem: senza, la UI non riceve i click del mouse.
-    // (Se esiste gia', ad esempio creato dal pannello di taratura della mira, si usa quello.)
+    // Senza EventSystem la UI non riceve i click (se esiste gia' si usa quello).
     void EnsureEventSystem()
     {
         if (FindAnyObjectByType<EventSystem>() != null) return;

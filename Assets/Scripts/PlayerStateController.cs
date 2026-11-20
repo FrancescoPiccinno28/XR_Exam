@@ -2,17 +2,20 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
 
+// Controllo della modalita' (Manuale, Adattiva, Test, Baseline) e interfaccia dell'operatore:
+// slider dello stato, pulsanti Modalita' e Sfida. Crea anche distrattori, aiuti e sequenza di interferenza.
 public class PlayerStateController : MonoBehaviour
 {
     public static PlayerStateController Instance { get; private set; }
 
     public enum AttentionMode
     {
-        Manual,
-        Adaptive,
+        Manual,     // stato dagli slider dell'operatore
+        Adaptive,   // stato dal server, profilo auto-adattivo
         Test,       // interferenza variabile e riproducibile (interferenza_test_01.csv)
         Baseline    // interferenza e profilo costanti (baseline.csv): condizione non adattiva di riferimento
     }
+    // Numero di attivazioni e tempo trascorso in ogni modalita', per il riepilogo dei log.
     public struct ModeUsageStats
     {
         public int manualActivations;
@@ -28,10 +31,11 @@ public class PlayerStateController : MonoBehaviour
     [Header("Modalità")]
     public AttentionMode currentMode = AttentionMode.Manual;
 
-    AttentionMode?mirroredProvider;
+    AttentionMode?mirroredProvider; // modalita' di cui gli slider stanno mostrando i valori
     Text modeStatusText;
     Text challengeStatusText;
     [Header("Utilizzo modalita' (sola lettura)")]
+    // Statistiche di utilizzo delle modalita'
     public int manualActivations;
     public int adaptiveActivations;
     public int testActivations;
@@ -78,12 +82,11 @@ public class PlayerStateController : MonoBehaviour
     AudioDistractor audioDistractor;
     ScorePopupDistractor scorePopupDistractor;
 
-    // I distrattori vengono creati SEMPRE: le spunte enable... decidono solo se partono accesi.
-    // Cosi' l'operatore puo' accenderli e spegnerli dal pannello anche durante la partita (un
-    // componente disattivato spegne il proprio effetto, vedi OnDisable() di ogni distrattore).
+    // Crea sempre tutti i distrattori: le spunte enable... decidono solo se partono accesi.
+    // L'operatore puo' poi accenderli e spegnerli dal pannello durante la sessione.
     void SetupDistractors()
     {
-        // Sequenza di interferenza riproducibile (usata solo in modalita' Test).
+        // Sequenza di interferenza (Test e Baseline).
         if (GetComponent<InterferenceScript>() == null) gameObject.AddComponent<InterferenceScript>();
 
         peripheralLights = CreateDistractor<PeripheralLightDistractor>("Peripheral Light Distractors", enablePeripheralLights);
@@ -93,7 +96,7 @@ public class PlayerStateController : MonoBehaviour
         targetFadeDistractor = CreateDistractor<TargetFadeDistractor>("Target Fade Distractor", enableTargetFadeDistractor);
         audioDistractor = CreateDistractor<AudioDistractor>("Audio Distractor", enableAudioDistractor);
         scorePopupDistractor = CreateDistractor<ScorePopupDistractor>("Score Popup Distractor", enableScorePopupDistractor);
-        CreateDistractor<SupportAssistController>("Support Assist", enableSupportAssist); // non e' un distrattore, ma si crea allo stesso modo
+        CreateDistractor<SupportAssistController>("Support Assist", enableSupportAssist); // aiuti, creati come i distrattori
 
         if (autoCreateUI)
         {
@@ -103,6 +106,7 @@ public class PlayerStateController : MonoBehaviour
         }
     }
 
+    // Crea un oggetto figlio con il componente T, acceso o spento.
     T CreateDistractor<T>(string objectName, bool startEnabled) where T : Behaviour
     {
         GameObject go = new GameObject(objectName);
@@ -113,6 +117,7 @@ public class PlayerStateController : MonoBehaviour
     }
 
 
+    // Interfaccia, distrattori e modalita' iniziale (Manuale).
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -129,28 +134,27 @@ public class PlayerStateController : MonoBehaviour
 
         SetupDistractors();
 
-        // Step 11 (p.51): aggiorna il pulsante "Sfida: ..." quando cambia il profilo.
+        // Aggiorna il pulsante "Sfida" quando cambia il profilo.
         if (AdaptivePolicyManager.Instance != null)
         {
             AdaptivePolicyManager.Instance.OnProfileChanged += OnProfileChanged;
         }
 
-        // Applica subito la modalita' di default (Manuale), cosi' la policy ha uno stato
-        // coerente fin dal primo frame, anche prima che GameModeSelector chiami SetMode in
-        // base alla scelta dell'utente.
+        // Modalita' Manuale da subito, cosi' la policy ha uno stato coerente prima della scelta nel menu.
         SetMode(currentMode);
 
         if (AdaptivePolicyManager.Instance != null)
         {
-            // Specchio di sola visualizzazione dell'output della policy: usato da debug/
-            // Inspector e, allo Step 15, da ShotLogger per registrare attentionLevel nel CSV.
+            // Copia dell'output della policy, visibile nell'Inspector.
             AdaptivePolicyManager.Instance.OnAdaptiveOutputUpdated += OnAdaptiveOutputUpdated;
         }
     }
+    // Cambia modalita': sorgente dello stato, auto-adattamento, sequenza di interferenza, slider e log.
     public void SetMode(AttentionMode mode)
     {
         AttentionMode previousMode = currentMode;
         float now = Time.time;
+        // Chiude il conteggio del tempo della modalita' precedente
         if (modeTrackingActive)
         {
             float elapsed = now -modeSessionStartTime;
@@ -182,9 +186,8 @@ public class PlayerStateController : MonoBehaviour
         if(confidenceSlider != null) confidenceSlider.interactable = slidersInteractable;
 
 
-        // Modalita' Test e Baseline: i distrattori seguono una sequenza riproducibile
-        // (InterferenceScript): variabile in Test, costante in Baseline.
-        // Va avviata/fermata PRIMA di SetActiveProvider, che ricalcola subito l'output.
+        // Test e Baseline: avvia la sequenza (variabile o costante); fuori da queste la ferma.
+        // Va fatto prima di SetActiveProvider, che ricalcola subito l'output.
         if (InterferenceScript.Instance != null)
         {
             if (mode == AttentionMode.Test) InterferenceScript.Instance.StartScript(false);
@@ -201,8 +204,7 @@ public class PlayerStateController : MonoBehaviour
             switch (mode)
             {
                 case AttentionMode.Manual: provider = ManualUserStateProvider.Instance ; break;
-                // Test e Baseline: lo stato arriva dal server come in Adattiva (viene misurato e
-                // registrato); a essere riproducibili sono i distrattori, non lo stato dell'utente.
+                // Test e Baseline: stato dal server, solo misurato; i distrattori seguono la sequenza.
                 default: provider = AttentionDataReader.Instance; break;
             }
             AdaptivePolicyManager.Instance.SetActiveProvider(provider);
@@ -214,7 +216,7 @@ public class PlayerStateController : MonoBehaviour
             PushManualState();
         }else if(mode != AttentionMode.Manual && AttentionDataReader.Instance != null)
         {
-            // Adattiva, Test e Baseline: gli slider mostrano i valori che arrivano dal server.
+            // Adattiva, Test e Baseline: gli slider mostrano i valori ricevuti dal server.
             AttentionDataReader.Instance.OnStateUpdated += OnAdaptiveStateUpdated;
             mirroredProvider = mode;
         }
@@ -222,7 +224,7 @@ public class PlayerStateController : MonoBehaviour
         UpdateModeStatusText();
         UpdateChallengeStatusText();
 
-        // Log degli eventi: cambio di condizione durante la sessione.
+        // Cambio di condizione nel log degli eventi.
         if (mode != previousMode)
         {
             string details = $"from={SessionManager.ConditionName(previousMode)}; to={SessionManager.ConditionName(mode)}";
@@ -233,7 +235,7 @@ public class PlayerStateController : MonoBehaviour
             SessionManager.Log("ConditionChanged", details);
         }
 
-        // Step 15: aggiorna il log testuale (statistiche di utilizzo delle modalita')
+        // Aggiorna il riepilogo dei log (statistiche delle modalita')
         if (ShotLogger.Instance != null)
         {
             ShotLogger.Instance.RefreshLog();
@@ -242,6 +244,7 @@ public class PlayerStateController : MonoBehaviour
     
 
     
+    // Smette di copiare negli slider i valori del server.
     void UnsubscribeDisplayMirror()
     {
         if (mirroredProvider.HasValue && mirroredProvider.Value != AttentionMode.Manual && AttentionDataReader.Instance != null)
@@ -251,6 +254,7 @@ public class PlayerStateController : MonoBehaviour
         mirroredProvider = null;
     }
 
+    // Statistiche correnti, compresa la modalita' in corso.
     public ModeUsageStats GetModeUsageStats()
     {
         ModeUsageStats stats = new ModeUsageStats
@@ -278,6 +282,7 @@ public class PlayerStateController : MonoBehaviour
         return stats;
     }
 
+    // Pulsante Modalita': Manuale -> Adattiva -> Test -> Baseline -> Manuale.
     void ToggleMode()
     {
         AttentionMode next;
@@ -307,6 +312,7 @@ public class PlayerStateController : MonoBehaviour
     }
 
 
+    // Valori dal server: aggiornano gli slider senza generare eventi.
     void OnAdaptiveStateUpdated(UserState state)
     {
         focusLevel = state.focus;
@@ -321,12 +327,12 @@ public class PlayerStateController : MonoBehaviour
         attentionLevel = output.attentionLevel;
     }
     
+    // Pulsante Sfida: Support -> Standard -> Challenge -> Support.
     void ToggleChallengeType(){
 
         if (AdaptivePolicyManager.Instance == null) return;
 
-        // In Test e Baseline il profilo lo decide il file della sequenza: il pulsante non fa nulla
-        // (altrimenti il profilo cambierebbe per un istante e la sequenza lo rimetterebbe subito).
+        // In Test e Baseline il profilo lo decide il file: il pulsante non fa nulla.
         InterferenceScript script = InterferenceScript.Instance;
         if (script != null && script.IsRunning && script.HasScriptedProfile)
         {
@@ -342,7 +348,7 @@ public class PlayerStateController : MonoBehaviour
 
         AdaptivePolicyManager.Instance.SetProfile(next);
 
-        // Step 15: aggiorna il log testuale dopo il cambio di sfida scelto dall'operatore
+        // Aggiorna il riepilogo dei log dopo il cambio di sfida
         if (ShotLogger.Instance != null)
         {
             ShotLogger.Instance.RefreshLog();
@@ -369,6 +375,7 @@ public class PlayerStateController : MonoBehaviour
         challengeStatusText.text = $"Sfida: {AdaptivePolicyManager.Instance.CurrentProfile}\n{suffix}";
     }
 
+    // Canvas sul monitor: slider dello stato in alto, pulsanti Modalita' e Sfida in alto a destra.
     void BuildUI()
     {
         GameObject canvasGO = new GameObject("PlayerStateCanvas", typeof(RectTransform));
@@ -467,6 +474,7 @@ public class PlayerStateController : MonoBehaviour
         
         UpdateChallengeStatusText();
     }
+    // Slider con etichetta e valore.
     Slider CreateLabeledSlider(Transform parent, string name, string label, Vector2 anchoredPos, float initialValue, UnityAction<float> onChanged)
     {
         GameObject container = new GameObject(name, typeof(RectTransform));
@@ -567,10 +575,8 @@ public class PlayerStateController : MonoBehaviour
     void OnConfidenceChanged(float value) { confidence = value; PushManualState(); MarkOperatorEdit(); }
 
     // ---------------- Log delle azioni dell'operatore sugli slider ----------------
-    // Trascinare uno slider genera decine di valori al secondo: nel log degli eventi se ne scrive
-    // UNO solo, con i valori finali, quando l'operatore si ferma per operatorEditSettleSeconds.
-    //   Adattiva -> OperatorOverride (forzatura dei valori che arrivano dal server)
-    //   Manuale  -> ManualStateSet   (l'operatore imposta lo stato simulato)
+    // Un trascinamento produce molti valori: nel log si scrive un solo evento quando l'operatore si ferma
+    // per operatorEditSettleSeconds (Adattiva -> OperatorOverride, Manuale -> ManualStateSet).
     [Header("Log degli eventi")]
     [Tooltip("Secondi di pausa dopo l'ultimo movimento di uno slider prima di registrare l'evento.")]
     public float operatorEditSettleSeconds = 0.6f;
@@ -578,6 +584,7 @@ public class PlayerStateController : MonoBehaviour
     bool operatorEditPending;
     float lastOperatorEditTime;
 
+    // Segna una modifica in corso (non in Test e Baseline, dove gli slider sono bloccati).
     void MarkOperatorEdit()
     {
         if (currentMode == AttentionMode.Test || currentMode == AttentionMode.Baseline) return; // solo visualizzazione
@@ -585,6 +592,7 @@ public class PlayerStateController : MonoBehaviour
         lastOperatorEditTime = Time.unscaledTime;
     }
 
+    // Scrive l'evento quando lo slider e' fermo da abbastanza tempo.
     void Update()
     {
         if (operatorEditPending && Time.unscaledTime - lastOperatorEditTime >= operatorEditSettleSeconds)
@@ -597,8 +605,7 @@ public class PlayerStateController : MonoBehaviour
 
     // ---------------- Stato dei distrattori (per i log) ----------------
 
-    // Distrattori abilitati dal pannello dell'operatore, separati da "|"
-    // (es. "Blur|MovingObjects|Audio"). "None" se nessuno.
+    // Distrattori accesi, separati da "|" (es. "Blur|MovingObjects|Audio"); "None" se nessuno.
     public string GetActiveDistractors()
     {
         System.Collections.Generic.List<string> list = new System.Collections.Generic.List<string>();
@@ -615,16 +622,16 @@ public class PlayerStateController : MonoBehaviour
         return list.Count > 0 ? string.Join("|", list) : "None";
     }
 
-    // Opacita' attuale del bersaglio (1 = solido, minore = semitrasparente per TargetFadeDistractor).
+    // Opacita' attuale del bersaglio (1 = solido).
     public float CurrentTargetOpacity =>
         targetFadeDistractor != null && targetFadeDistractor.enabled ? targetFadeDistractor.CurrentOpacity : 1f;
 
+    // Invia i valori degli slider alla sorgente della modalita' corrente.
     void PushManualState()
     {
         if (currentMode == AttentionMode.Adaptive)
         {
-            // In Adattiva gli slider "forzano" i valori: li applica il ricevitore dei dati esterni
-            // (e li comunica al client nella prossima risposta).
+            // Adattiva: forzatura dei valori, comunicata anche al client.
             if (AttentionDataReader.Instance != null)
             {
                 AttentionDataReader.Instance.ForceOverride(focusLevel, cognitiveLoad, confidence);

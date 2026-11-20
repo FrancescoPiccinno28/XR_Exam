@@ -1,0 +1,74 @@
+% =====================================================================
+\chapter{Panoramica}
+% =====================================================================
+
+Questo documento è il \textbf{README tecnico} richiesto dalla traccia d'esame: descrive l'architettura, i
+moduli, le modalità operative, i controlli, la configurazione, il logging e le istruzioni di esecuzione. Le
+motivazioni del task sportivo e delle scelte di adattamento sono nella \textbf{nota progettuale}, consegnata come
+documento separato.
+
+\begin{table}[H]
+\centering
+\caption{Scheda del progetto.}
+\label{tab:scheda}
+\small
+\begin{tabular}{>{\bfseries}l p{10cm}}
+\toprule
+Risorse coinvolte & Giovanni D'Errico, Giulia Pellegrino, Leonardo Dinoi \\
+Progetto Unity & XR\_Exam --- scena \path{Assets/Scenes/SampleScene.unity} \\
+Ambiente & Unity 6000.4.2f1, URP 17.4, XR Interaction Toolkit 3.6, OpenXR 1.16, Input System 1.19 \\
+Dispositivo & Meta Quest Pro collegato al PC via Quest Link (PC VR); modalità desktop di riserva con mouse e tastiera \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Adaptive Focus Trainer è un'applicazione XR in Unity per l'allenamento della focalizzazione attentiva prima di un
+gesto sportivo di precisione. L'utente tira con l'arco verso un bersaglio virtuale mentre la scena presenta
+distrattori controllati (oggetti in movimento, luci, notifiche, suoni, variazioni dello sfondo e del bersaglio).
+Un indice simulato di focalizzazione e carico cognitivo viene tradotto da una \textbf{policy adattiva} in tre
+profili operativi (\textbf{Support}, \textbf{Standard}, \textbf{Challenge}), e i profili in \textbf{parametri
+dell'output XR} applicati in tempo reale.
+
+Il prototipo non riproduce la biomeccanica del tiro: il focus è la catena \textbf{stato dell'utente $\rightarrow$
+policy adattiva $\rightarrow$ parametri dell'output XR}, progettata perché la sorgente simulata possa essere
+sostituita da una sorgente reale (biosegnali, eye tracking, moduli esterni) senza modificare i componenti grafici.
+
+\section{Requisiti della traccia e dove sono implementati}
+\begin{xltabular}{\textwidth}{P{5.2cm} L}
+\toprule
+\textbf{Requisito} & \textbf{Implementazione} \\
+\midrule
+\endhead
+Task di precisione con preparazione distinta dall'esecuzione &
+Arco con carica (grilletto o SPAZIO tenuto premuto = preparazione) e rilascio (esecuzione); mira con il laser del
+controller destro o con il mouse; impatto e distanza dal centro calcolati per ogni tiro (\code{BowShooter},
+\code{ArrowAimController}, \code{ArrowController}). \\ \addlinespace[0.3em]
+Simulazione dello stato (focus, carico, timestamp, confidence) &
+Pannello manuale a slider; sorgente esterna (client Node.js) che invia campioni JSON con timestamp e confidence
+al server HTTP integrato nell'app (\code{AttentionDataReader}). \\ \addlinespace[0.3em]
+Policy separata dalla logica del task, con stabilizzazione &
+\code{AdaptivePolicyManager}: tre profili, isteresi a doppia soglia e tempo minimo di permanenza. \\ \addlinespace[0.3em]
+Almeno tre parametri visivi controllati dalla policy &
+Sette parametri visivi (sfocatura, vignettatura, intensità dei distrattori, notifiche, evidenza del bersaglio,
+dimensione del mirino, guida della traiettoria) più l'audio come estensione. \\ \addlinespace[0.3em]
+Condizioni baseline e adaptive selezionabili &
+Schermata iniziale con quattro condizioni: Manuale, Adattiva, Test, \textbf{Baseline}. \\ \addlinespace[0.3em]
+Logging CSV di eventi, stato, profilo, parametri e prestazione &
+Un insieme di file per sessione: tiri, eventi, transizioni di profilo, riepilogo, configurazione adottata
+(\code{SessionManager}, \code{ShotLogger}). \\ \addlinespace[0.3em]
+Sorgente sostituibile senza toccare la grafica &
+Interfaccia \code{IUserStateProvider} e contratto JSON documentato (\path{ExternalAttentionClient/PROTOCOLLO.md}). \\ \bottomrule
+\end{xltabular}
+
+\section{Estensioni facoltative realizzate}
+\begin{itemize}
+  \item \textbf{Ricezione dello stato da una sorgente esterna} tramite HTTP (client e server disaccoppiati):
+        equivalente alla ricezione via UDP/WebSocket indicata dalla traccia.
+  \item \textbf{Feedback sonoro}: distrattore audio spaziale sintetizzato proceduralmente.
+  \item \textbf{Interferenza riproducibile}: sequenze di distrattori guidate da file e da un seme, identiche per
+        tutti i partecipanti.
+  \item \textbf{Aiuti adattivi} nel profilo Support (bersaglio evidenziato, mirino ingrandito, traiettoria prevista).
+  \item \textbf{Pannello dell'operatore} per accendere e spegnere ogni distrattore durante la sessione.
+  \item \textbf{Dati di sessione inseriti dall'operatore} nella schermata iniziale (partecipante, numero di
+        tiri), salvati su file, e log organizzati per partecipante.
+\end{itemize}

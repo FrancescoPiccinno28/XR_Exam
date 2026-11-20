@@ -3,25 +3,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-// Distrattore: luci colorate che pulsano in cima ai pali (Stage/Pillar_*) accanto e dietro al
-// bersaglio. (Prima erano agganciate alla camera, ai lati della visuale: ora sono fisse nella
-// scena.)
-//
-// Come gli altri distrattori legge i comandi SOLO da ParameterDispatcher:
-// CurrentDistractionIntensity = attentionLevel x moltiplicatore del profilo (Support 0.4,
-// Standard 1, Challenge 1.6). Quindi sia l'attenzione sia la modalita' decidono quanto sono
-// forti (intensita') e quanto velocemente pulsano (intermittenza).
-//
-// Per ogni palo vengono creati:
-//  - una luce puntiforme, che illumina di colore il palo, il bersaglio e il pannello vicini;
-//  - una piccola "lampada" visibile (sfera), perche' una luce puntiforme da sola non si vede:
-//    si vede solo cio' che illumina. La lampada si accende/spegne insieme alla luce.
-//
-// ALONE: la lampada viene colorata con un colore HDR, cioe' piu' luminoso del "bianco"
-// normale (valori sopra 1). Il post-processing Bloom di URP prende i pixel che superano la
-// soglia e li fa "sbavare" attorno: e' questo che crea l'alone. Il Bloom della scena e' molto
-// debole (intensita' 0.25), quindi questo script crea un suo Volume di Bloom piu' forte, a
-// priorita' piu' alta. L'alone pulsa insieme alla luce, perche' segue la luminosita' della lampada.
+// Distrattore: luci colorate pulsanti in cima ai pali (Stage/Pillar_*) attorno al bersaglio.
+// L'intensita' decide luminosita' e velocita' di pulsazione. Per ogni palo: una luce puntiforme e una
+// lampada visibile con colore HDR; un Volume di Bloom dedicato crea l'alone attorno alle lampade.
 public class PeripheralLightDistractor : MonoBehaviour
 {
     [Header("Posizionamento (in cima ai pali)")]
@@ -61,14 +45,14 @@ public class PeripheralLightDistractor : MonoBehaviour
 
     Light[] lights;
     Material[] lampMaterials;
-    float[] phaseOffsets;
+    float[] phaseOffsets; // sfasamento di ogni luce, cosi' non pulsano in sincrono
 
-    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
-    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    // Generatore proprio del distrattore: con il seme di InterferenceClock le scelte sono riproducibili.
     System.Random rng = new System.Random();
 
     Volume bloomVolume;
 
+    // Crea luci, lampade e Bloom e si registra per i riavvii della sequenza.
     void Start()
     {
         BuildLights();
@@ -82,7 +66,7 @@ public class PeripheralLightDistractor : MonoBehaviour
         InterferenceClock.OnRestart -= RestartSequence;
     }
 
-    // Inizio del test (o avvio): nuovo generatore dal seme e sfasamenti delle luci ricalcolati.
+    // Inizio del test: nuovo generatore dal seme e sfasamenti ricalcolati.
     void RestartSequence()
     {
         rng = InterferenceClock.CreateRandom("PeripheralLights");
@@ -93,8 +77,7 @@ public class PeripheralLightDistractor : MonoBehaviour
         }
     }
 
-    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente si spengono
-    // luci, lampade e alone; riattivandolo, Update() riprende a pilotarli.
+    // Acceso/spento dal pannello dell'operatore: spegnendo, luci, lampade e alone si spengono.
     void OnEnable()
     {
         if (bloomVolume != null) bloomVolume.enabled = true;
@@ -111,8 +94,7 @@ public class PeripheralLightDistractor : MonoBehaviour
         }
     }
 
-    // Volume globale creato a codice (come quello della sfocatura in ParameterDispatcher), con
-    // solo il Bloom: a priorita' 20 prevale sul Bloom debole del Global Volume della scena.
+    // Volume globale con solo il Bloom, a priorita' 20: prevale sul Bloom debole della scena.
     void SetupBloomVolume()
     {
         GameObject volumeGO = new GameObject("Pillar Lights Bloom Volume");
@@ -137,6 +119,7 @@ public class PeripheralLightDistractor : MonoBehaviour
         volume.profile = profile;
     }
 
+    // Una lampada e una luce in cima a ogni palo, con colori dalla palette.
     void BuildLights()
     {
         List<Transform> pillars = FindPillars();
@@ -153,7 +136,7 @@ public class PeripheralLightDistractor : MonoBehaviour
 
         for (int i = 0; i < pillars.Count; i++)
         {
-            // Cima del palo: il punto piu' alto del suo volume visibile.
+            // Cima del palo: punto piu' alto dei suoi bounds.
             Renderer pillarRenderer = pillars[i].GetComponent<Renderer>();
             Vector3 top = pillarRenderer != null
                 ? new Vector3(pillarRenderer.bounds.center.x, pillarRenderer.bounds.max.y, pillarRenderer.bounds.center.z)
@@ -161,7 +144,7 @@ public class PeripheralLightDistractor : MonoBehaviour
             Vector3 lampPosition = top + Vector3.up * (lampSize * 0.5f);
             Color color = colors[i % colors.Length];
 
-            // Lampada visibile (senza collider: non deve fermare frecce o laser).
+            // Lampada visibile, senza collider.
             GameObject lamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             lamp.name = $"PillarLamp_{i}";
             lamp.layer = 2; // Ignore Raycast
@@ -188,11 +171,12 @@ public class PeripheralLightDistractor : MonoBehaviour
             lightComp.shadows = LightShadows.None;
 
             lights[i] = lightComp;
-            // Sfasamento diverso per ogni luce, cosi' non pulsano tutte in sincrono.
+            // Sfasamento casuale per ogni luce.
             phaseOffsets[i] = rng.Range(0f, Mathf.PI * 2f);
         }
     }
 
+    // Cerca nella scena gli oggetti il cui nome inizia con pillarNamePrefix.
     List<Transform> FindPillars()
     {
         List<Transform> result = new List<Transform>();
@@ -203,11 +187,12 @@ public class PeripheralLightDistractor : MonoBehaviour
                 if (r.gameObject.name.StartsWith(pillarNamePrefix)) result.Add(r.transform);
             }
         }
-        // Ordine fisso (per nome): ogni palo ha sempre lo stesso colore a ogni avvio.
+        // Ordine per nome: ogni palo ha sempre lo stesso colore.
         result.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
         return result;
     }
 
+    // Pulsazione: intensita' e velocita' seguono l'intensita' dei distrattori.
     void Update()
     {
         if (lights == null || ParameterDispatcher.Instance == null) return;
@@ -220,13 +205,11 @@ public class PeripheralLightDistractor : MonoBehaviour
         {
             if (lights[i] == null) continue;
 
-            // Onda tra 0 e 1 (0.5 + 0.5*sin): prima era 0.4 + 0.5*sin, che scendeva sotto zero
-            // e chiedeva alla luce un'intensita' negativa.
+            // Onda tra 0 e 1.
             float wave = 0.5f + 0.5f * Mathf.Sin(InterferenceClock.Time * flickerSpeed * Mathf.PI * 2f + phaseOffsets[i]);
             lights[i].intensity = wave * targetMaxIntensity;
 
-            // La lampada visibile segue la stessa intensita': spenta = grigia, piena = colore della
-            // luce moltiplicato per lampGlowIntensity (HDR, oltre la soglia del Bloom -> alone).
+            // La lampada segue la luce: grigia se spenta, colore HDR (oltre la soglia del Bloom) se accesa.
             if (lampMaterials[i] != null)
             {
                 float brightness = maxIntensity > 0f ? Mathf.Clamp01(lights[i].intensity / maxIntensity) : 0f;

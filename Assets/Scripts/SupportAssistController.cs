@@ -1,34 +1,12 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// =====================================================================================
-// SupportAssistController  -  gli AIUTI del profilo Support (STAGE 4, XR Output)
-// =====================================================================================
-// Traccia: "Support = maggiore guida", "Challenge = minore assistenza". Qui vengono applicati
-// tre parametri di assistenza, tutti decisi dalla policy (AdaptivePolicyManager) e letti SOLO
-// da ParameterDispatcher, come per i distrattori:
-//
-//   1) BERSAGLIO PIU' VISIBILE  (CurrentTargetSaliency, 0..1)
-//      Contorno dorato pulsante attorno al bersaglio, alone morbido e anello sul centro.
-//      Attivo solo in Support; piu' l'attenzione e' bassa, piu' e' evidente.
-//
-//   2) MIRINO CHE AIUTA  (CurrentReticleScale)
-//      Anello con 4 tacche nel punto in cui punti (laser nel visore, mouse da desktop).
-//      Grande in Support, normale in Standard, piccolo in Challenge. In Support cambia anche
-//      colore in base a dove arriverebbe la freccia se la rilasci adesso:
-//      verde = 8-10 punti, giallo = 5-7, rosso = 1-4 o fuori bersaglio.
-//
-//   3) AIUTO VISIVO PER LA DIREZIONE  (CurrentTrajectoryGuide, 0..1)
-//      Solo in Support: la traiettoria prevista della freccia (con gravita' e carica
-//      attuale), un cerchio azzurro dove arrivera' e una freccia sul bersaglio che indica
-//      in che direzione correggere per arrivare al centro.
-//
-// Tutti i segni sul bersaglio sono PIATTI e appoggiati sulla sua superficie: nel visore
-// appaiono nello stesso punto a entrambi gli occhi (vedi AimDebugVisuals). Nessun oggetto ha
-// collider: frecce, laser e punteggio non cambiano.
-// I cambi di profilo sono graduali (dissolvenza di circa mezzo secondo).
-// Creato da PlayerStateController (interruttore enableSupportAssist).
-// =====================================================================================
+// Aiuti del profilo Support, guidati dai valori del ParameterDispatcher:
+//  1) bersaglio evidenziato (CurrentTargetSaliency): contorno pulsante, alone e anello sul centro;
+//  2) mirino (CurrentReticleScale): grande in Support, piccolo in Challenge; in Support il colore
+//     indica il punteggio previsto (verde 8-10, giallo 5-7, rosso 1-4 o fuori);
+//  3) guida (CurrentTrajectoryGuide): traiettoria prevista, punto d'impatto e freccia di correzione.
+// Segni piatti sulla superficie del bersaglio, senza collider; cambi di profilo in dissolvenza.
 public class SupportAssistController : MonoBehaviour
 {
     [Header("Riferimenti (se vuoti vengono trovati da soli)")]
@@ -82,21 +60,23 @@ public class SupportAssistController : MonoBehaviour
     public float fadeSpeed = 2f;
 
     [Header("Stato (sola lettura)")]
-    [SerializeField] float saliency;
+    [SerializeField] float saliency;        // valori correnti, smussati verso quelli della policy
     [SerializeField] float reticleScale = 1f;
     [SerializeField] float guide;
-    [SerializeField] int predictedScore;
+    [SerializeField] int predictedScore;    // punteggio se si rilascia ora
 
     const int CircleSegments = 64;
-    const float TargetLocalRadius = 0.5f; // il bersaglio e' un quad 1x1: raggio 0.5 in coordinate locali (come in ArrowController)
+    const float TargetLocalRadius = 0.5f; // raggio del bersaglio (quad 1x1) in coordinate locali
 
     ArrowAimController aim;
 
+    // Linee dei vari segni (LineRenderer)
     LineRenderer highlightRing, haloRing, bullseyeRing;
     LineRenderer reticleRing;
     readonly LineRenderer[] reticleTicks = new LineRenderer[4];
     LineRenderer trajectoryLine, impactRing, correctionArrow;
 
+    // Trova bersaglio e mira, crea le linee e parte dai valori correnti senza dissolvenza.
     void Start()
     {
         aim = ArrowAimController.Instance != null ? ArrowAimController.Instance : FindAnyObjectByType<ArrowAimController>();
@@ -114,8 +94,7 @@ public class SupportAssistController : MonoBehaviour
             aim.showPredictedImpactMarker = false;
         }
 
-        // L'ordine di disegno (renderQueue) evita sfarfallii tra segni sovrapposti:
-        // alone < contorno < traiettoria < cerchio d'impatto < mirino.
+        // Ordine di disegno: alone < contorno < traiettoria < cerchio d'impatto < mirino.
         haloRing = CreateLine("Highlight_Alone", true, true, 0);
         highlightRing = CreateLine("Highlight_Contorno", true, true, 1);
         bullseyeRing = CreateLine("Highlight_Centro", true, true, 1);
@@ -137,6 +116,7 @@ public class SupportAssistController : MonoBehaviour
         }
     }
 
+    // Nasconde tutti i segni quando il componente e' spento.
     void OnDisable()
     {
         HideAll();
@@ -151,9 +131,10 @@ public class SupportAssistController : MonoBehaviour
         }
     }
 
-    // LateUpdate: ArrowAimController (Update) ha gia' calcolato punto mirato e impatto previsto.
+    // LateUpdate: la mira (ArrowAimController.Update) e' gia' stata calcolata in questo frame.
     void LateUpdate()
     {
+        // Senza bersaglio o piano di mira non si mostra nulla
         if (aim == null || targetFace == null || !aim.HasTargetPlane)
         {
             HideAll();
@@ -195,7 +176,7 @@ public class SupportAssistController : MonoBehaviour
         SetVisible(bullseyeRing, show && highlightBullseye);
         if (!show) return;
 
-        // Pulsazione morbida tra 0.55 e 1.
+        // Pulsazione tra 0.55 e 1.
         float pulse = 0.55f + 0.45f * (0.5f + 0.5f * Mathf.Sin(Time.time * pulseFrequency * 2f * Mathf.PI));
 
         Color core = highlightColor * highlightGlow;
@@ -228,7 +209,7 @@ public class SupportAssistController : MonoBehaviour
         foreach (LineRenderer tick in reticleTicks) SetVisible(tick, show);
         if (!show) return;
 
-        // Colore: neutro, oppure (in Support, insieme alla guida) indica la qualita' del tiro.
+        // Colore neutro, oppure in Support secondo il punteggio previsto.
         Color feedback = predictedScore >= 8 ? reticleGoodColor
                        : predictedScore >= 5 ? reticleMediumColor
                        : reticlePoorColor;
@@ -269,8 +250,7 @@ public class SupportAssistController : MonoBehaviour
         Color color = guideColor;
         color.a *= guide;
 
-        // a) Traiettoria prevista: stessa fisica di ArrowController (velocita' iniziale +
-        //    gravita' effettiva), dalla punta della freccia fino al piano del bersaglio.
+        // a) Traiettoria prevista dalla punta della freccia al piano del bersaglio (stessa fisica di ArrowController).
         Vector3 forward = aim.arrowSpawnPoint.forward;
         Vector3 p0 = aim.arrowSpawnPoint.position + forward * aim.ArrowTipOffset;
         Vector3 v0 = forward * aim.CurrentLaunchSpeed;
@@ -294,7 +274,7 @@ public class SupportAssistController : MonoBehaviour
             SetVisible(trajectoryLine, false);
         }
 
-        // b) Cerchio dove arrivera' la freccia.
+        // b) Cerchio nel punto d'impatto previsto.
         Vector3 impact = ProjectOnTargetPlane(aim.PredictedImpact);
         Color impactColor = color;
         impactColor.a = Mathf.Clamp01(color.a + 0.2f);
@@ -302,8 +282,7 @@ public class SupportAssistController : MonoBehaviour
                     impactMarkerRadius, impactMarkerRadius, reticleLineWidth, impactColor);
         SetVisible(impactRing, true);
 
-        // c) Freccia di correzione: dal punto d'impatto previsto verso il centro (a punta
-        //    verso il centro). Solo se l'impatto e' vicino al bersaglio e non gia' al centro.
+        // c) Freccia di correzione dall'impatto previsto verso il centro, se l'impatto e' vicino ma non al centro.
         Vector3 toCenter = center - impact;
         float distance = toCenter.magnitude;
         float stopShort = targetRadius * 0.1f; // si ferma sul bordo della zona da 10 punti
@@ -324,13 +303,14 @@ public class SupportAssistController : MonoBehaviour
 
     // ---------------- Geometria ----------------
 
+    // Proiezione di un punto sul piano del bersaglio.
     Vector3 ProjectOnTargetPlane(Vector3 point)
     {
         Vector3 n = aim.TargetPlaneNormal;
         return point - n * Vector3.Dot(point - aim.TargetPlanePoint, n);
     }
 
-    // Punteggio che otterrebbe una freccia in quel punto: stessa formula di ArrowController.
+    // Punteggio in un punto (stessa formula di ArrowController).
     int ScoreAt(Vector3 worldPoint)
     {
         Vector3 local = targetFace.InverseTransformPoint(worldPoint);
@@ -339,7 +319,7 @@ public class SupportAssistController : MonoBehaviour
         return Mathf.Clamp(Mathf.FloorToInt(10f * (1f - radiusFraction)), 0, 9) + 1;
     }
 
-    // Istante in cui la traiettoria incrocia il piano del bersaglio (come TryPredictImpact).
+    // Istante in cui la traiettoria incrocia il piano del bersaglio.
     bool TryTimeToPlane(Vector3 p0, Vector3 v0, Vector3 g, out float t)
     {
         Vector3 n = aim.TargetPlaneNormal;
@@ -367,6 +347,7 @@ public class SupportAssistController : MonoBehaviour
         return t > 0f && t <= 10f;
     }
 
+    // Ellisse nel piano del bersaglio (il bersaglio puo' avere scala diversa su X e Y).
     void DrawEllipse(LineRenderer lr, Vector3 center, Vector3 right, Vector3 up, Vector3 n,
                      float radiusX, float radiusY, float width, Color color)
     {
@@ -382,8 +363,7 @@ public class SupportAssistController : MonoBehaviour
         SetColor(lr, color);
     }
 
-    // Le linee "piatte" giacciono nel piano del bersaglio: l'asse Z del loro Transform
-    // deve coincidere con la normale del bersaglio (LineAlignment.TransformZ).
+    // Le linee piatte usano l'asse Z del Transform come normale: va allineato a quella del bersaglio.
     static void OrientFlat(LineRenderer lr, Vector3 n)
     {
         lr.transform.rotation = Quaternion.LookRotation(n, Vector3.up);
@@ -391,6 +371,7 @@ public class SupportAssistController : MonoBehaviour
 
     // ---------------- Creazione oggetti ----------------
 
+    // LineRenderer figlio, senza collider, con un materiale proprio.
     LineRenderer CreateLine(string objectName, bool loop, bool flat, int drawOrder)
     {
         GameObject go = new GameObject(objectName);
@@ -411,8 +392,7 @@ public class SupportAssistController : MonoBehaviour
         return lr;
     }
 
-    // URP Unlit trasparente creato a runtime (stessa tecnica di TargetFadeDistractor).
-    // Ogni linea ha il suo materiale: il colore si cambia senza toccare le altre.
+    // Materiale URP Unlit trasparente, uno per linea (colori indipendenti).
     static Material CreateTransparentUnlitMaterial(string materialName, int drawOrder)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
@@ -435,6 +415,7 @@ public class SupportAssistController : MonoBehaviour
         return m;
     }
 
+    // Colore della linea.
     static void SetColor(LineRenderer lr, Color color)
     {
         Material m = lr.sharedMaterial;
@@ -449,6 +430,7 @@ public class SupportAssistController : MonoBehaviour
         if (lr != null && lr.enabled != visible) lr.enabled = visible;
     }
 
+    // Tutte le linee, per nasconderle o distruggerle insieme.
     LineRenderer[] AllLines()
     {
         return new[] { haloRing, highlightRing, bullseyeRing, reticleRing, reticleTicks[0], reticleTicks[1],

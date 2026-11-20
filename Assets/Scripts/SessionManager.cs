@@ -4,34 +4,10 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
 
-// =====================================================================================
-// SessionManager  -  inizio/fine della sessione, limite di tiri, log degli eventi
-// =====================================================================================
-// I dati della sessione (partecipante, ID sessione, numero di tiri, note) si inseriscono UNA
-// VOLTA all'avvio dell'app, nella schermata iniziale sul monitor (ApplyStartupConfig), e valgono
-// per tutte le sessioni di quell'esecuzione; per cambiarli si riavvia l'app.
-//
-// Una SESSIONE inizia quando l'operatore sceglie la modalita' nella schermata iniziale
-// (GameModeSelector) e finisce:
-//   - quando e' stato registrato l'ultimo tiro, se SessionConfig.shotsPerSession > 0;
-//   - quando si chiude l'app (o si ferma il Play), se il numero di tiri e' illimitato.
-//
-// Ogni sessione ha la SUA cartella (nessun file viene sovrascritto), accanto ad Assets (in una
-// build: accanto ai dati dell'app):
-//   Logs/Sessions/<participantId>/Session<N>/          N = 1, 2, 3... per quel partecipante
-//   Logs/Sessions/<participantId>/Session_<sessionId>/ se sessionId e' indicato in SessionConfig
-// e dentro, con data e ora di inizio nel nome:
-//   <data_ora>_Events.csv              questo script: eventi della sessione
-//   <data_ora>_Shots.csv               ShotLogger: una riga per tiro
-//   <data_ora>_ProfileTransitions.csv  ShotLogger: cambi di profilo
-//   <data_ora>_Summary.txt             ShotLogger: riepilogo leggibile
-//   <data_ora>_SessionInfo.json        questo script: configurazione adottata
-//
-// Eventi registrati (colonna EventType): SessionStart, SessionEnd, ConditionChanged,
-// ProfileChanged, DistractorToggled, OperatorOverride, ManualStateSet, AttentionDataStarted,
-// AttentionDataLost, AttentionDataResumed, AttentionDataNotReceived.
-// Il significato di ogni colonna e' in Documentazione/Formato_Log_e_Configurazione.md.
-// =====================================================================================
+// Ciclo di vita della sessione: inizio (scelta della modalita'), limite di tiri, fine, log degli eventi
+// (_Events.csv) e configurazione adottata (_SessionInfo.json). Una cartella per sessione:
+// Logs/Sessions/<participantId>/Session<N>/. I dati della sessione si confermano una sola volta all'avvio.
+// Colonne ed eventi: Documentazione/Formato_Log_e_Configurazione.md
 public class SessionManager : MonoBehaviour
 {
     public static SessionManager Instance { get; private set; }
@@ -44,12 +20,13 @@ public class SessionManager : MonoBehaviour
     public float lastShotTimeoutSeconds = 10f;
 
     [Header("Stato (sola lettura)")]
+    // Valori mostrati nell'Inspector
     [SerializeField] bool active;
     [SerializeField] bool ended;
     [SerializeField] string sessionId = "";
     [SerializeField] string participantId = "";
-    [SerializeField] int shotsFired;
-    [SerializeField] int shotsLogged;
+    [SerializeField] int shotsFired;   // frecce scoccate
+    [SerializeField] int shotsLogged;  // tiri gia' scritti nel CSV
     [SerializeField] int eventCount;
 
     public SessionConfig Config { get; private set; }
@@ -74,18 +51,18 @@ public class SessionManager : MonoBehaviour
     public bool CanShoot => !ended && (!HasShotLimit || shotsFired < Config.shotsPerSession);
 
     public event Action OnSessionStarted;
-    public event Action<string> OnSessionEnded; // motivo
+    public event Action<string> OnSessionEnded; // argomento: motivo della chiusura
 
     float startUnscaledTime;
-    float lastFireUnscaledTime;
+    float lastFireUnscaledTime; // per chiudere la sessione se l'ultimo tiro non viene registrato
     DateTime startLocalTime;
-    SessionInfo info;
+    SessionInfo info; // contenuto di _SessionInfo.json
 
-    // Profilo
+    // Ultimo profilo, per registrare i cambi
     bool subscribedToPolicy;
     AttentionProfile lastProfile;
 
-    // Monitor dei dati di attenzione dal server
+    // Stato del collegamento con il server dei dati di attenzione
     bool monitorInitialized;
     bool lastReceiving;
     bool everReceived;
@@ -96,6 +73,7 @@ public class SessionManager : MonoBehaviour
     // Pannello di fine sessione
     GameObject endCanvasGO;
 
+    // Creato all'avvio, prima della scena, e mantenuto tra le scene.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Bootstrap()
     {
@@ -104,6 +82,7 @@ public class SessionManager : MonoBehaviour
         go.AddComponent<SessionManager>();
     }
 
+    // Singleton; carica i dati della sessione dal file.
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -124,12 +103,10 @@ public class SessionManager : MonoBehaviour
 
     // ---------------- Inizio / fine ----------------
 
-    // true dopo che l'operatore ha confermato i dati della sessione nella schermata iniziale:
-    // da quel momento restano fissi per tutto il resto dell'esecuzione.
+    // true dopo la conferma dei dati nella schermata iniziale: restano fissi per tutta l'esecuzione.
     public bool StartupConfigConfirmed { get; private set; }
 
-    // Chiamato dalla schermata iniziale (solo al primo avvio): adotta i dati inseriti
-    // dall'operatore e li salva in SessionConfig.json (cosi' al prossimo avvio sono gia' compilati).
+    // Dati inseriti dall'operatore al primo avvio: li adotta e li salva in SessionConfig.json.
     public void ApplyStartupConfig(SessionConfig config)
     {
         if (active || StartupConfigConfirmed || config == null) return;
@@ -149,17 +126,16 @@ public class SessionManager : MonoBehaviour
         }
     }
 
+    // Inizia una sessione: cartella e file di log, SessionInfo, evento SessionStart.
     public void StartSession()
     {
         if (active || ended) return;
 
-        // Config: quello confermato all'avvio (o, se manca, quello letto dal file in Awake).
-        // Non viene riletto: i dati restano gli stessi per tutte le sessioni di questa esecuzione.
+        // Config confermato all'avvio (o letto dal file): non viene riletto tra una sessione e l'altra.
         startLocalTime = DateTime.Now;
         startUnscaledTime = Time.unscaledTime;
         participantId = Config.participantId;
-        // Cartelle: Logs/Sessions/<participantId>/ (creata se non esiste) e, dentro, una nuova
-        // cartella per questa sessione.
+        // Cartella del partecipante (creata se manca) e, dentro, una nuova cartella per la sessione.
         string sessionsRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "Sessions"));
         string participantDir = Path.Combine(sessionsRoot, CsvUtil.SafeFileName(participantId));
         Directory.CreateDirectory(participantDir);
@@ -168,9 +144,7 @@ public class SessionManager : MonoBehaviour
         LogDirectory = Path.Combine(participantDir, sessionFolderName);
         Directory.CreateDirectory(LogDirectory);
 
-        // ID della sessione nei log: quello indicato in SessionConfig (con il suffisso _2, _3...
-        // se la stessa esecuzione ne avvia piu' d'una), altrimenti il nome della cartella
-        // (Session1, Session2, ...).
+        // ID nei log: quello indicato (con suffisso _2, _3... se ripetuto), altrimenti il nome della cartella.
         sessionId = string.IsNullOrEmpty(Config.sessionId) ? sessionFolderName : sessionFolderName.Substring("Session_".Length);
 
         FilePrefix = startLocalTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
@@ -210,10 +184,8 @@ public class SessionManager : MonoBehaviour
         if (ScoreManager.Instance != null) ScoreManager.Instance.UpdateShotCounterText(); // mostra "Tiri: 0/N"
     }
 
-    // Nome della cartella della sessione dentro la cartella del partecipante:
-    //   sessionId vuoto      -> Session<N>, con N = (numero piu' alto gia' presente) + 1
-    //   sessionId indicato   -> Session_<sessionId>; se esiste gia' (sessione ripetuta con lo
-    //                           stesso codice) -> Session_<sessionId>_2, _3, ... per non mescolare i log.
+    // Nome della cartella: Session<N> (N = numero piu' alto presente + 1) se sessionId e' vuoto,
+    // altrimenti Session_<sessionId>, con suffisso _2, _3... se esiste gia'.
     static string ChooseSessionFolderName(string participantDir, string configuredSessionId)
     {
         if (string.IsNullOrEmpty(configuredSessionId))
@@ -241,6 +213,7 @@ public class SessionManager : MonoBehaviour
         return candidate;
     }
 
+    // Chiude la sessione: evento SessionEnd, dati finali in SessionInfo; pannello finale se limite raggiunto.
     public void EndSession(string reason)
     {
         if (!active) return;
@@ -266,6 +239,7 @@ public class SessionManager : MonoBehaviour
         if (reason == "ShotLimitReached") ShowEndPanel(totalScore);
     }
 
+    // Chiusura dell'app (o fine del Play) durante una sessione.
     void OnApplicationQuit()
     {
         EndSession("AppClosed");
@@ -273,7 +247,7 @@ public class SessionManager : MonoBehaviour
 
     // ---------------- Tiri ----------------
 
-    // Chiamato da BowShooter nell'istante in cui la freccia parte.
+    // Chiamato da BowShooter quando la freccia parte.
     public void RegisterShotFired()
     {
         if (!active && !ended) StartSession(); // sicurezza: sessione mai avviata dal menu
@@ -281,7 +255,7 @@ public class SessionManager : MonoBehaviour
         lastFireUnscaledTime = Time.unscaledTime;
     }
 
-    // Chiamato da ShotLogger quando il tiro e' stato scritto nel CSV.
+    // Chiamato da ShotLogger dopo aver scritto il tiro: chiude la sessione all'ultimo tiro.
     public void NotifyShotLogged()
     {
         if (!active) return;
@@ -294,6 +268,7 @@ public class SessionManager : MonoBehaviour
 
     // ---------------- Eventi ----------------
 
+    // Aggiunge una riga a _Events.csv con condizione e profilo correnti.
     public void LogEvent(string eventType, string details)
     {
         if (!active) return;
@@ -315,6 +290,7 @@ public class SessionManager : MonoBehaviour
             CsvUtil.Escape(details));
     }
 
+    // Nome della condizione usato nei log.
     public static string ConditionName(PlayerStateController.AttentionMode mode)
     {
         switch (mode)
@@ -326,6 +302,7 @@ public class SessionManager : MonoBehaviour
         }
     }
 
+    // Si iscrive ai cambi di profilo appena la policy esiste.
     void TrySubscribeToPolicy()
     {
         if (subscribedToPolicy || AdaptivePolicyManager.Instance == null) return;
@@ -351,13 +328,14 @@ public class SessionManager : MonoBehaviour
 
     // ---------------- Controlli continui ----------------
 
+    // Controlli a ogni frame durante la sessione.
     void Update()
     {
         if (!active) return;
         TrySubscribeToPolicy();
         MonitorAttentionData();
 
-        // Sicurezza: limite raggiunto ma l'ultimo tiro non e' mai stato registrato.
+        // Limite raggiunto ma l'ultimo tiro non e' mai stato registrato (freccia persa): chiude comunque.
         if (HasShotLimit && shotsFired >= Config.shotsPerSession &&
             Time.unscaledTime - lastFireUnscaledTime > lastShotTimeoutSeconds)
         {
@@ -365,8 +343,7 @@ public class SessionManager : MonoBehaviour
         }
     }
 
-    // Dati di attenzione dal server: registra quando si interrompono e quando riprendono.
-    // Conta solo nelle modalita' che usano il server (Adattiva e Test).
+    // Registra quando i dati del server iniziano, si interrompono o riprendono (modalita' diverse da Manuale).
     void MonitorAttentionData()
     {
         AttentionDataReader reader = AttentionDataReader.Instance;
@@ -421,9 +398,10 @@ public class SessionManager : MonoBehaviour
         }
     }
 
-    // ---------------- Configurazione adottata (SessionInfo.json) ----------------
+    // ---------------- Configurazione adottata (_SessionInfo.json) ----------------
 
     [Serializable]
+    // Parametri della policy in uso
     class PolicyInfo
     {
         public float cognitiveLoadWeight;
@@ -436,6 +414,7 @@ public class SessionManager : MonoBehaviour
     }
 
     [Serializable]
+    // Contenuto di _SessionInfo.json
     class SessionInfo
     {
         public string sessionId;
@@ -453,7 +432,7 @@ public class SessionManager : MonoBehaviour
         public string platform;
         public bool xrDeviceActive;
         public PolicyInfo policy;
-        // Compilati alla fine della sessione
+        // Compilati a fine sessione
         public string endTimeLocal;
         public string endReason;
         public int shotsLogged;
@@ -461,6 +440,7 @@ public class SessionManager : MonoBehaviour
         public float durationSeconds;
     }
 
+    // Raccoglie configurazione, condizione, distrattori, sequenza e policy all'inizio della sessione.
     SessionInfo BuildSessionInfo()
     {
         SessionInfo s = new SessionInfo
@@ -511,6 +491,7 @@ public class SessionManager : MonoBehaviour
         return s;
     }
 
+    // Scrive _SessionInfo.json.
     void WriteSessionInfo()
     {
         if (info == null || string.IsNullOrEmpty(SessionInfoPath)) return;
@@ -525,26 +506,23 @@ public class SessionManager : MonoBehaviour
     }
 
     // ---------------- Pannello di fine sessione e nuova sessione ----------------
-    //
-    // Sul monitor (operatore): messaggio + pulsante "NUOVA SESSIONE".
-    // Nel visore (partecipante): solo il messaggio, davanti agli occhi.
-    // Il pulsante riporta alla schermata iniziale (scelta di modalita' e sfida): la nuova
-    // sessione parte da li', con file di log nuovi ma con gli stessi dati di sessione
-    // (partecipante, numero di tiri...) confermati all'avvio dell'app.
+    // Monitor: messaggio e pulsante NUOVA SESSIONE. Visore: solo il messaggio, davanti agli occhi.
+    // La nuova sessione mantiene i dati confermati all'avvio.
 
     GameObject vrEndCanvasGO;
 
+    // Mostra il messaggio di fine sessione con tiri e punteggio.
     void ShowEndPanel(int totalScore)
     {
         if (endCanvasGO != null) return;
 
-        // Il messaggio di fine sessione deve restare leggibile: niente sfocatura finche' e' visibile.
+        // Sfocatura sospesa finche' il messaggio e' visibile.
         if (ParameterDispatcher.Instance != null) ParameterDispatcher.Instance.BlurSuspended = true;
 
         string message = $"SESSIONE COMPLETATA\n\n{shotsLogged} tiri  -  punteggio {totalScore}\n\n" +
                          "<size=28>I dati sono stati salvati. Grazie!</size>";
 
-        // 1) Monitor: Screen Space Overlay con pulsante.
+        // 1) Monitor: Canvas Overlay con pulsante.
         endCanvasGO = new GameObject("SessionEndCanvas", typeof(RectTransform));
         Canvas canvas = endCanvasGO.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -557,7 +535,7 @@ public class SessionManager : MonoBehaviour
         RectTransform panel = CreateEndPanel(endCanvasGO.transform, message, 520f);
         CreateNewSessionButton(panel);
 
-        // 2) Visore: un Canvas Screen Space non si vede, quindi messaggio in World Space davanti agli occhi.
+        // 2) Visore: messaggio in World Space davanti agli occhi (l'Overlay non si vede nel visore).
         if (UnityEngine.XR.XRSettings.isDeviceActive && Camera.main != null)
         {
             vrEndCanvasGO = new GameObject("SessionEndCanvas (visore)", typeof(RectTransform));
@@ -573,6 +551,7 @@ public class SessionManager : MonoBehaviour
         }
     }
 
+    // Riquadro con il messaggio.
     RectTransform CreateEndPanel(Transform parent, string message, float height)
     {
         GameObject panel = new GameObject("Panel", typeof(RectTransform));
@@ -602,6 +581,7 @@ public class SessionManager : MonoBehaviour
         return panelRect;
     }
 
+    // Pulsante NUOVA SESSIONE sotto il messaggio.
     void CreateNewSessionButton(RectTransform panel)
     {
         GameObject go = new GameObject("NewSessionButton", typeof(RectTransform));
@@ -634,9 +614,8 @@ public class SessionManager : MonoBehaviour
         label.text = "NUOVA SESSIONE";
     }
 
-    // Prepara una nuova sessione senza riavviare l'app: toglie il pannello, azzera punteggio e
-    // segni sul bersaglio e riapre la schermata iniziale. La sessione vera e propria (con i suoi
-    // file di log) inizia quando l'operatore sceglie di nuovo la modalita' (StartSession).
+    // Prepara una nuova sessione senza riavviare l'app: toglie il pannello, azzera punteggio e frecce,
+    // riapre la schermata iniziale. La sessione inizia alla scelta della modalita'.
     public void PrepareNewSession()
     {
         if (active) return; // c'e' gia' una sessione in corso

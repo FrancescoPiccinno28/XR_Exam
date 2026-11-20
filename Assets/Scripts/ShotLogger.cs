@@ -5,22 +5,14 @@ using System.IO;
 using System.Text;
 using UnityEngine;
 
-// =====================================================================================
-// ShotLogger  -  log dei tiri, delle transizioni di profilo e riepilogo (Step 15, esteso)
-// =====================================================================================
-// Scrive, per OGNI SESSIONE, nella cartella della sessione scelta da SessionManager
-// (Logs/Sessions/<participantId>/Session<N>/), file con data e ora di inizio nel nome:
-//   <data_ora>_Shots.csv               una riga per tiro
-//   <data_ora>_ProfileTransitions.csv  una riga per cambio di profilo
-//   <data_ora>_Summary.txt             riepilogo leggibile
-// (il log degli eventi, _Events.csv, lo scrive SessionManager).
-// Numeri sempre con il punto decimale (InvariantCulture), CSV con escaping RFC 4180.
-// Significato di ogni colonna: Documentazione/Formato_Log_e_Configurazione.md
-// =====================================================================================
+// Log dei tiri e delle transizioni di profilo, piu' un riepilogo leggibile, nella cartella della
+// sessione decisa da SessionManager: <data_ora>_Shots.csv, _ProfileTransitions.csv, _Summary.txt.
+// Significato delle colonne: Documentazione/Formato_Log_e_Configurazione.md
 public class ShotLogger : MonoBehaviour
 {
     public static ShotLogger Instance { get; private set; }
 
+    // Intestazioni dei CSV: l'ordine delle colonne deve corrispondere a quello delle righe.
     public const string ShotCsvHeader =
         "SessionId,ParticipantId,ShotNumber,TimestampLocal,SessionTimeSeconds,Condition,Profile," +
         "Focus,CognitiveLoad,Confidence,AttentionLevel," +
@@ -34,16 +26,16 @@ public class ShotLogger : MonoBehaviour
         "SessionId,ParticipantId,TransitionNumber,TimestampLocal,SessionTimeSeconds,Condition,FromProfile,ToProfile,Reason";
 
     [Header("Logging")]
-    public int logEveryNShots = 5;
-    public int detailedLogHistoryCount = 10;
+    public int logEveryNShots = 5;          // ogni quanti tiri riscrivere il riepilogo
+    public int detailedLogHistoryCount = 10; // tiri mostrati nel riepilogo
 
     [Header("Stato (sola lettura)")]
     public int totalShots;
-    public float currentAccuracyDistance;
-    public float currentPrecisionSpread;
+    public float currentAccuracyDistance;  // distanza media dal centro dei tiri a bersaglio
+    public float currentPrecisionSpread;   // dispersione dei colpi attorno al loro punto medio
 
-    readonly List<ShotRecord> shotHistory = new List<ShotRecord>();
-    readonly List<ShotRecord> hitHistory = new List<ShotRecord>();
+    readonly List<ShotRecord> shotHistory = new List<ShotRecord>(); // tutti i tiri della sessione
+    readonly List<ShotRecord> hitHistory = new List<ShotRecord>();  // solo quelli a bersaglio
 
     string summaryPath;
     string shotsCsvPath;
@@ -52,10 +44,11 @@ public class ShotLogger : MonoBehaviour
     AttentionProfile lastKnownProfile;
     bool subscribedToProfile;
     bool subscribedToSession;
-    bool filesReady;
+    bool filesReady; // true tra apertura e chiusura dei file della sessione
 
     public string LogDirectory => SessionManager.Instance != null ? SessionManager.Instance.LogDirectory : "";
 
+    // Singleton: azzera i dati alla creazione.
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -72,6 +65,7 @@ public class ShotLogger : MonoBehaviour
         TrySubscribe();
     }
 
+    // Si iscrive ai cambi di profilo e all'inizio/fine sessione, appena i gestori esistono.
     void TrySubscribe()
     {
         if (!subscribedToProfile && AdaptivePolicyManager.Instance != null)
@@ -104,6 +98,7 @@ public class ShotLogger : MonoBehaviour
 
     // ---------------- Inizio / fine sessione ----------------
 
+    // Nuova sessione: crea i file con le intestazioni e azzera le statistiche.
     void OpenSessionFiles()
     {
         SessionManager session = SessionManager.Instance;
@@ -130,17 +125,17 @@ public class ShotLogger : MonoBehaviour
         Debug.Log($"[ShotLogger] Log della sessione in: {dir} (file {prefix}_*)");
     }
 
+    // Fine sessione: scrive il riepilogo finale.
     void HandleSessionEnded(string reason)
     {
         WriteDetailedLogFile(reason);
-        // I file di questa sessione sono chiusi: niente piu' scritture (altrimenti, ad esempio,
-        // il cambio di modalita' all'avvio della sessione successiva riscriverebbe questo
-        // riepilogo con i dati della nuova sessione).
+        // Da qui niente piu' scritture: la sessione successiva usera' file nuovi.
         filesReady = false;
     }
 
     // ---------------- Tiri ----------------
 
+    // Chiamato da ScoreManager a ogni tiro: aggiorna statistiche, CSV e riepilogo.
     public void RegisterShot(int score, bool hitTarget, float distanceFromCenter, float localX, float localY, float prepTime,
                              float aimStabilityCm = -1f)
     {
@@ -186,11 +181,13 @@ public class ShotLogger : MonoBehaviour
         session.NotifyShotLogged(); // puo' chiudere la sessione se era l'ultimo tiro
     }
 
+    // Riscrive subito il riepilogo.
     public void RefreshLog()
     {
         WriteDetailedLogFile();
     }
 
+    // Esito del tiro in parole, per log e riepilogo.
     string BuildOutcomeText(int score, bool hitTarget, float distanceFromCenter)
     {
         if (!hitTarget) return "Fuori bersaglio";
@@ -199,6 +196,7 @@ public class ShotLogger : MonoBehaviour
         return $"{score} punti";
     }
 
+    // Riga di Shots.csv: stato, profilo, parametri applicati, distrattori, prestazione, sequenza.
     void AppendShotCsvRow(ShotRecord record, float aimStabilityCm)
     {
         SessionManager session = SessionManager.Instance;
@@ -249,6 +247,7 @@ public class ShotLogger : MonoBehaviour
 
     // ---------------- Transizioni di profilo ----------------
 
+    // Riga di ProfileTransitions.csv a ogni cambio di profilo, con il motivo.
     void HandleProfileChanged(AttentionProfile newProfile)
     {
         SessionManager session = SessionManager.Instance;
@@ -278,6 +277,7 @@ public class ShotLogger : MonoBehaviour
 
     // ---------------- Metriche ----------------
 
+    // Accuratezza = distanza media dal centro; precisione = dispersione attorno al centroide dei colpi.
     void UpdateAccuracyAndPrecision()
     {
         if (hitHistory.Count == 0)
@@ -308,6 +308,7 @@ public class ShotLogger : MonoBehaviour
         currentPrecisionSpread = Mathf.Sqrt(sumSqDevFromCentroid / hitHistory.Count);
     }
 
+    // Media di un valore su tutti i tiri.
     float AverageOf(Func<ShotRecord, float> selector)
     {
         if (shotHistory.Count == 0) return 0f;
@@ -318,12 +319,13 @@ public class ShotLogger : MonoBehaviour
 
     // ---------------- Riepilogo leggibile ----------------
 
+    // Riscrive _Summary.txt (a fine sessione include il motivo della chiusura).
     void WriteDetailedLogFile(string endReason = null)
     {
         if (!filesReady || string.IsNullOrEmpty(summaryPath)) return;
         SessionManager session = SessionManager.Instance;
 
-        // Anche nel .txt vogliamo il punto decimale qualunque sia la lingua del sistema.
+        // Punto decimale anche nel .txt.
         CultureInfo previousCulture = CultureInfo.CurrentCulture;
         try
         {

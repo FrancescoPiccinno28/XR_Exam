@@ -1,0 +1,57 @@
+% =====================================================================
+\chapter{Policy adattiva}
+% =====================================================================
+\section{Dallo stato all'attentionLevel}
+\[
+\text{attentionLevel} = \operatorname{clamp}_{[0,1]}\big(\text{focus} - 0.5 \cdot \text{cognitiveLoad}\big)
+\times \text{confidence}
+\]
+Un focus alto con carico basso produce un valore alto; un carico alto lo abbassa; una confidence bassa rende la
+policy più prudente, perché riduce il valore e quindi impedisce di salire di profilo sulla base di una misura
+incerta. Il peso del carico cognitivo (0.5) è il parametro \code{cognitiveLoadWeight}.
+
+\section{Profili e stabilizzazione}\label{sec:isteresi}
+In modalità Adattiva il profilo si aggiorna con un'\textbf{isteresi a doppia soglia} (soglia di salita più alta di
+quella di discesa per ogni confine) e un \textbf{tempo minimo di permanenza} di 3~s tra due cambi automatici. In
+questo modo uno stato che oscilla vicino a una soglia non provoca passaggi continui tra profili.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[prof/.style={stage, text width=3cm, minimum height=1.5cm, font=\footnotesize}]
+  \node[prof] (s) {\textbf{Support}\\ \scriptsize più guida,\\ \scriptsize meno distrattori};
+  \node[prof, right=2.3cm of s] (m) {\textbf{Standard}\\ \scriptsize configurazione\\
+    \scriptsize neutra};
+  \node[prof, right=2.3cm of m] (c) {\textbf{Challenge}\\ \scriptsize meno assistenza,\\
+    \scriptsize più interferenza};
+  \draw[flow] ([yshift=3.5mm]s.east) -- node[above, font=\footnotesize]{$\geq 0.35$} ([yshift=3.5mm]m.west);
+  \draw[flow] ([yshift=-3.5mm]m.west) -- node[below, font=\footnotesize]{$\leq 0.25$} ([yshift=-3.5mm]s.east);
+  \draw[flow] ([yshift=3.5mm]m.east) -- node[above, font=\footnotesize]{$\geq 0.65$} ([yshift=3.5mm]c.west);
+  \draw[flow] ([yshift=-3.5mm]c.west) -- node[below, font=\footnotesize]{$\leq 0.55$} ([yshift=-3.5mm]m.east);
+\end{tikzpicture}
+\caption{Soglie di isteresi sull'attentionLevel (valori predefiniti). Il cambio automatico avviene solo in
+Adattiva e solo dopo almeno 3~s dal cambio precedente.}
+\end{figure}
+
+Il passo del random walk del simulatore è stato tarato in funzione di questi margini (0.015 per focus e carico,
+0.006 per la confidence ogni 100~ms, media su 2~s): con passi più ampi il segnale medio attraversava le soglie da
+solo e nessuna isteresi poteva compensarlo.
+
+\section{Dal profilo ai parametri}
+\begin{xltabular}{\textwidth}{P{5.2cm} L}
+\toprule
+\textbf{Parametro (\code{AdaptiveOutput})} & \textbf{Calcolo} \\
+\midrule
+\endhead
+\code{distractionIntensity} & $\operatorname{clamp}_{[0,1]}(\text{livello guida} \times m)$, con $m$ = 0.4 in
+Support, 1.0 in Standard, 1.6 in Challenge \\ \addlinespace[0.3em]
+\code{blurWeight} & livello guida (peso del volume di Depth of Field) \\ \addlinespace[0.3em]
+\code{peripheralAttenuation} & Support: $0.5 \times (1 - \text{livello guida})$; altrimenti 0 \\ \addlinespace[0.3em]
+\code{notificationDistraction} & Standard: livello $\times$ 0.6; Challenge: livello $\times$ 1.2; Support: 0 \\ \addlinespace[0.3em]
+\code{notificationCount} & $\operatorname{round}(\max \times \text{distractionIntensity})$, con $\max$ = 2 in
+Standard e 5 in Challenge \\ \addlinespace[0.3em]
+\code{targetSaliency}, \code{reticleScale}, \code{trajectoryGuide} & Sezione~\ref{sec:aiuti} \\ \bottomrule
+\end{xltabular}
+
+Il \textbf{livello guida} è l'attentionLevel in Manuale e Adattiva, e il valore \code{Level} del file di sequenza
+in Test e Baseline. Tutti i valori sono campi pubblici dell'\code{AdaptivePolicyManager} modificabili
+dall'Inspector, e vengono copiati in \path{_SessionInfo.json} all'inizio di ogni sessione.

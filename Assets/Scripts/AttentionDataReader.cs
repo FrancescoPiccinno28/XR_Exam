@@ -3,28 +3,9 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using UnityEngine;
 
-// =====================================================================================
-// AttentionDataReader  -  provider della modalita' ADATTIVA: riceve i dati dall'esterno
-// =====================================================================================
-// L'app NON genera piu' i dati di attenzione: li riceve da un software esterno (un'azienda
-// terza, o per ora il simulatore Node.js in ExternalAttentionClient/), che ogni 2 secondi
-// invia con HTTP un campione JSON gia' mediato (vedi AttentionDataSample).
-//
-//   software esterno --POST JSON--> AttentionHttpServer --> (validazione) --> coda
-//        --> thread principale di Unity --> UserState --> AdaptivePolicyManager --> ...
-//
-// Per il resto dell'app non cambia nulla: e' sempre un IUserStateProvider, con lo stesso
-// evento OnStateUpdated e lo stesso CurrentState di prima.
-//
-// Perche' una coda: il server riceve le richieste su un thread separato, ma la policy, gli
-// slider e i distrattori possono essere toccati solo dal thread principale di Unity. Il
-// server mette i campioni validi in una coda, e Update() li applica.
-//
-// Override dell'operatore (Step 14): quando in Adattiva si spostano gli slider,
-// ForceOverride applica subito quei valori e li consegna al client nella risposta alla sua
-// prossima richiesta ("operatorOverride"), cosi' il client riparte da li'. Un fornitore reale
-// puo' anche ignorare quel campo.
-// =====================================================================================
+// Sorgente dello stato in Adattiva, Test e Baseline: riceve i campioni JSON dal client esterno
+// tramite AttentionHttpServer e li passa alla policy come IUserStateProvider.
+// Gestisce anche la forzatura dei valori da parte dell'operatore (ForceOverride).
 public class AttentionDataReader : MonoBehaviour, IUserStateProvider
 {
     public static AttentionDataReader Instance { get; private set; }
@@ -37,6 +18,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
     [Tooltip("Secondi senza dati dopo cui il collegamento e' considerato perso: avviso in Console e si mantiene l'ultimo stato.")]
     public float dataTimeoutSeconds = 6f;
 
+    // Valori mostrati nell'Inspector, aggiornati in Update.
     [Header("Stato (sola lettura)")]
     public bool serverRunning;
     public bool receivingData;
@@ -54,15 +36,17 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
     public UserState CurrentState { get; private set; }
 
     AttentionHttpServer server;
+    // Campioni validi in attesa: li riempie il thread del server, li svuota Update.
     readonly ConcurrentQueue<AttentionDataSample> pendingSamples = new ConcurrentQueue<AttentionDataSample>();
 
-    // Dati condivisi tra il thread del server e il thread principale: sempre sotto lock.
+    // Condivisi tra thread del server e thread principale: accesso solo sotto lock.
     readonly object sharedLock = new object();
     int sharedReceived;
     int sharedRejected;
     long sharedLastSequence = -1;
     string sharedLastRejectReason = "";
     DateTime sharedLastSampleUtc = DateTime.MinValue;
+    // Valori forzati dall'operatore, da inviare al client nella prossima risposta.
     bool hasPendingOverride;
     float overrideFocus;
     float overrideCognitiveLoad;
@@ -70,9 +54,10 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
 
     // Solo thread principale.
     float lastSampleTime = -1f;
-    float inUseSince = -1f;
-    bool waitingWarningShown;
+    float inUseSince = -1f;      // da quando la policy usa questa sorgente (-1 = non in uso)
+    bool waitingWarningShown;    // evita di ripetere l'avviso "nessun dato"
 
+    // Creato all'avvio, prima della scena, e mantenuto tra le scene.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Bootstrap()
     {
@@ -92,6 +77,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
 
         CurrentState = UserState.Now(0f, 0f, 1f);
 
+        // Avvia il server HTTP locale; se la porta è occupata l'Adattiva resta senza dati.
         server = new AttentionHttpServer(port, samplePath, HandleSample, HandleStatus,
                                          message => Debug.LogWarning(message));
         if (server.Start(out string error))
@@ -122,7 +108,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
     {
         if (server != null)
         {
-            server.Stop(); // libera la porta: il prossimo Play non trova "porta gia' in uso"
+            server.Stop(); // libera la porta per il Play successivo
             server = null;
         }
         serverRunning = false;
@@ -132,7 +118,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
 
     void Update()
     {
-        // 1) Applica i campioni arrivati dal client.
+        // 1) Applica i campioni arrivati e avvisa la policy.
         while (pendingSamples.TryDequeue(out AttentionDataSample sample))
         {
             latestFocus = sample.focus;
@@ -152,7 +138,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
             OnStateUpdated?.Invoke(CurrentState);
         }
 
-        // 2) Copia i contatori condivisi nei campi visibili nell'Inspector.
+        // 2) Copia i contatori condivisi nei campi dell'Inspector.
         lock (sharedLock)
         {
             samplesReceived = sharedReceived;
@@ -162,8 +148,8 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
         }
         secondsSinceLastSample = lastSampleTime < 0f ? -1f : Time.unscaledTime - lastSampleTime;
 
-        // 3) Dati che non arrivano. Si avvisa solo se qualcuno li sta usando (OnStateUpdated ha
-        //    iscritti solo quando questo e' il provider attivo, cioe' in modalita' Adattiva).
+        // 3) Avvisi se i dati non arrivano, solo quando questa e' la sorgente attiva
+        //    (cioe' quando OnStateUpdated ha iscritti).
         bool inUse = OnStateUpdated != null;
         if (!inUse)
         {
@@ -172,6 +158,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
         }
         if (inUseSince < 0f) inUseSince = Time.unscaledTime;
 
+        // Dati interrotti: si mantiene l'ultimo stato.
         if (receivingData && secondsSinceLastSample > dataTimeoutSeconds)
         {
             receivingData = false;
@@ -179,6 +166,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
             Debug.LogWarning($"[AttentionDataReader] Nessun dato dal client da {dataTimeoutSeconds:0} s: " +
                              "mantengo l'ultimo stato. Il client e' ancora attivo?");
         }
+        // Dati mai arrivati da quando la sorgente e' in uso.
         else if (!receivingData && !waitingWarningShown && serverRunning &&
                  Time.unscaledTime - inUseSince > dataTimeoutSeconds)
         {
@@ -188,8 +176,8 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
         }
     }
 
-    // Chiamato da PlayerStateController quando, in modalita' Adattiva, l'operatore sposta gli
-    // slider: i valori valgono subito, e vengono consegnati al client nella prossima risposta.
+    // Slider spostati dall'operatore in Adattiva: i valori valgono subito
+    // e vengono comunicati al client nella prossima risposta.
     public void ForceOverride(float focus, float cognitiveLoad, float confidence)
     {
         focus = Mathf.Clamp01(focus);
@@ -204,7 +192,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
             overrideConfidence = confidence;
         }
 
-        // Campioni gia' arrivati ma non ancora applicati sono precedenti all'override: si scartano.
+        // I campioni ancora in coda sono precedenti alla forzatura: si scartano.
         while (pendingSamples.TryDequeue(out AttentionDataSample discarded)) { }
 
         latestFocus = focus;
@@ -216,6 +204,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
 
     // ---------------- Thread del server (niente oggetti Unity qui) ----------------
 
+    // POST /attention: valida il campione e lo mette in coda. Risponde 400 se non valido.
     AttentionHttpServer.Reply HandleSample(string body)
     {
         AttentionDataSample sample = null;
@@ -246,8 +235,8 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
 
             if (hasPendingOverride)
             {
-                // Il client ha calcolato questo campione PRIMA di sapere dell'override: non lo
-                // applichiamo, e gli diciamo da quali valori ripartire.
+                // Campione calcolato prima della forzatura: non si applica e
+                // si comunica al client da quali valori ripartire.
                 hasPendingOverride = false;
                 string json = "{\"status\":\"ok\",\"sampleApplied\":false,\"operatorOverride\":{" +
                               "\"focus\":" + Num(overrideFocus) +
@@ -261,6 +250,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
         return new AttentionHttpServer.Reply(200, "{\"status\":\"ok\",\"sampleApplied\":true}");
     }
 
+    // GET /status: contatori e stato del collegamento, utili per verificare il client.
     AttentionHttpServer.Reply HandleStatus()
     {
         lock (sharedLock)
@@ -282,7 +272,7 @@ public class AttentionDataReader : MonoBehaviour, IUserStateProvider
         }
     }
 
-    // Numeri sempre con il punto decimale, anche su un computer in italiano (che userebbe la virgola).
+    // Numero con il punto decimale, indipendentemente dalla lingua del sistema.
     static string Num(float value)
     {
         return value.ToString("0.####", CultureInfo.InvariantCulture);

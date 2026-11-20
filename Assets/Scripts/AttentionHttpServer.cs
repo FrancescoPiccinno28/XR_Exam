@@ -4,25 +4,12 @@ using System.Net;
 using System.Text;
 using System.Threading;
 
-// =====================================================================================
-// AttentionHttpServer  -  il "server" che riceve i dati dal fornitore esterno
-// =====================================================================================
-// Piccolo server HTTP (System.Net.HttpListener, incluso in .NET: nessun pacchetto da
-// installare) in ascolto SOLO sul computer locale: http://127.0.0.1:<porta>/
-//
-//   POST <samplePath>  -> riceve un campione JSON e lo passa a onSample
-//   GET  /status       -> stato del server, generato da onStatus
-//   altro              -> 404 / 405
-//
-// Le richieste vengono gestite su un thread separato (non quello principale di Unity): per
-// questo questa classe non tocca mai oggetti Unity. Chi la usa (AttentionDataReader) riceve
-// il testo della richiesta e risponde con codice HTTP + JSON; se deve agire sulla scena lo
-// fa passando i dati al thread principale.
-//
-// Questo file NON dipende da Unity: si puo' provare anche fuori dall'Editor.
-// =====================================================================================
+// Server HTTP locale (http://127.0.0.1:<porta>/) che riceve i campioni del client esterno.
+// POST <samplePath> -> onSample, GET /status -> onStatus, altro -> 404/405.
+// Lavora su un thread separato: non tocca oggetti Unity e non dipende da Unity.
 public class AttentionHttpServer
 {
+    // Risposta HTTP: codice e corpo JSON.
     public struct Reply
     {
         public int statusCode;
@@ -35,10 +22,11 @@ public class AttentionHttpServer
         }
     }
 
-    const int MaxBodyBytes = 64 * 1024;
+    const int MaxBodyBytes = 64 * 1024; // dimensione massima di un campione
 
     readonly int port;
     readonly string samplePath;
+    // Gestori forniti da AttentionDataReader
     readonly Func<string, Reply> onSample;
     readonly Func<Reply> onStatus;
     readonly Action<string> logWarning;
@@ -49,6 +37,7 @@ public class AttentionHttpServer
     public bool IsRunning => listener != null && listener.IsListening;
     public string BaseUrl => "http://127.0.0.1:" + port + "/";
 
+    // I gestori ricevono il testo della richiesta e restituiscono la risposta.
     public AttentionHttpServer(int port, string samplePath, Func<string, Reply> onSample, Func<Reply> onStatus,
                                Action<string> logWarning)
     {
@@ -59,15 +48,13 @@ public class AttentionHttpServer
         this.logWarning = logWarning;
     }
 
-    // Avvia il server. Restituisce false (con il motivo in "error") se non riesce, per
-    // esempio perche' la porta e' gia' usata da un altro programma.
+    // Avvia il server su un thread in background. false se non riesce (es. porta occupata).
     public bool Start(out string error)
     {
         try
         {
             listener = new HttpListener();
-            // 127.0.0.1 e non "localhost": "localhost" su alcuni sistemi si risolve
-            // nell'indirizzo IPv6 ::1 e il client (che usa 127.0.0.1) non lo troverebbe.
+            // 127.0.0.1 e non "localhost", che su alcuni sistemi si risolve in IPv6 (::1).
             listener.Prefixes.Add(BaseUrl);
             listener.Start();
         }
@@ -84,6 +71,7 @@ public class AttentionHttpServer
         return true;
     }
 
+    // Ferma il server, libera la porta e attende la chiusura del thread.
     public void Stop()
     {
         HttpListener current = listener;
@@ -107,6 +95,7 @@ public class AttentionHttpServer
         listenerThread = null;
     }
 
+    // Thread di ascolto: attende una richiesta alla volta e la smista.
     void ListenLoop()
     {
         while (true)
@@ -136,6 +125,7 @@ public class AttentionHttpServer
         }
     }
 
+    // Instrada la richiesta in base a percorso e metodo.
     Reply Route(HttpListenerRequest request)
     {
         string path = request.Url.AbsolutePath.TrimEnd('/');
@@ -162,6 +152,7 @@ public class AttentionHttpServer
         return new Reply(404, ErrorJson("percorso sconosciuto: " + path + " (usa POST " + samplePath + " o GET /status)"));
     }
 
+    // Scrive la risposta JSON e chiude la connessione.
     static void Respond(HttpListenerContext context, Reply reply)
     {
         byte[] data = Encoding.UTF8.GetBytes(reply.json ?? "{}");
@@ -174,6 +165,7 @@ public class AttentionHttpServer
         response.Close();
     }
 
+    // Come Respond, ignorando gli errori (client gia' disconnesso).
     static void TryRespond(HttpListenerContext context, Reply reply)
     {
         try { Respond(context, reply); }
@@ -182,11 +174,13 @@ public class AttentionHttpServer
 
     // ---------------- Utility JSON (minime, senza librerie) ----------------
 
+    // Corpo JSON di errore.
     public static string ErrorJson(string message)
     {
         return "{\"status\":\"error\",\"message\":\"" + Escape(message) + "\"}";
     }
 
+    // Escaping dei caratteri speciali per le stringhe JSON.
     public static string Escape(string text)
     {
         if (string.IsNullOrEmpty(text)) return "";

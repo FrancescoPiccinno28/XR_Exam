@@ -1,0 +1,30 @@
+% =====================================================================
+\chapter{Task di tiro e metriche}
+% =====================================================================
+\section{Mira e volo}
+\begin{itemize}
+  \item \textbf{Raggio di mira}: nel visore il laser del Near-Far Interactor destro, usando la sua origine
+        stabilizzata (la stessa con cui il laser viene disegnato); da desktop il raggio dalla camera attraverso il
+        mouse.
+  \item \textbf{Punto mirato}: intersezione del raggio con la faccia anteriore del bersaglio. Il punto di lancio
+        della freccia viene orientato verso quel punto, quindi la freccia parte esattamente verso dove si punta.
+  \item \textbf{Volo}: traiettoria analitica con gravità, controllata con raycast fotogramma per fotogramma; la
+        freccia ignora i collider del giocatore e si conficca nel punto d'impatto.
+  \item \textbf{Freccia persa}: se dopo 6~s non ha colpito nulla viene registrata come tiro fuori bersaglio, così
+        il log contiene tutti i tentativi.
+\end{itemize}
+
+\section{Punteggio e metriche per tiro}
+\begin{xltabular}{\textwidth}{P{4.2cm} L}
+\toprule
+\textbf{Metrica} & \textbf{Definizione} \\
+\midrule
+\endhead
+Tempo di preparazione & Dalla pressione del grilletto (o di SPAZIO) al rilascio \\ \addlinespace[0.3em]
+Distanza dal centro & Distanza dell'impatto dal centro in coordinate locali del bersaglio (0 = centro, 0.5 = bordo) \\ \addlinespace[0.3em]
+Punteggio & Dieci anelli larghi 0.05: $\text{punteggio} = \lfloor 10\,(1 - d / 0.5) \rfloor + 1$, con $d$ distanza
+dal centro; 0 fuori bersaglio \\ \addlinespace[0.3em]
+Stabilità della mira & Dispersione RMS del punto mirato nell'ultimo secondo prima del rilascio, in centimetri \\ \addlinespace[0.3em]
+Accuratezza (riepilogo) & Media delle distanze dal centro dei tiri a bersaglio \\ \addlinespace[0.3em]
+Precisione (riepilogo) & Dispersione degli impatti attorno al loro punto medio \\ \bottomrule
+\end{xltabular}

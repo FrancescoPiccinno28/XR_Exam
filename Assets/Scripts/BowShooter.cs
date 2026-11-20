@@ -1,12 +1,8 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// Tieni premuto il tasto/bottone di lancio per caricare il tiro: piu' a lungo lo tieni premuto,
-// piu' la freccia parte veloce, fino a un massimo. Rilascia per scoccare.
-//
-// L'input e' letto da una singola Input Action (fireAction), cosi' lo stesso codice
-// funziona sia su PC (binding da tastiera) sia su visore VR (binding dal trigger del
-// controller XR): basta che l'azione collegata nell'Inspector abbia entrambi i binding.
+// Carica e scocca la freccia: tenendo premuto il tasto di lancio la velocita' cresce
+// fino al massimo; al rilascio parte il tiro. fireAction ha i binding sia per tastiera sia per il controller XR.
 
 public class BowShooter : MonoBehaviour
 {
@@ -28,10 +24,11 @@ public class BowShooter : MonoBehaviour
     [Range(0f,1f)]
     public float currentCharge01;
 
-    float cooldownTimer;
+    float cooldownTimer;   // tempo prima di poter caricare un nuovo tiro
     bool isCharging;
-    float chargeStartTime;
+    float chargeStartTime; // inizio della pressione (= inizio della preparazione)
 
+    // Abilita e disabilita l'azione di input insieme al componente.
     void OnEnable()
     {
         if (fireAction != null && fireAction.action != null)
@@ -48,13 +45,13 @@ public class BowShooter : MonoBehaviour
         }
     }
 
-    // Update is called once per frame
+    // Gestisce carica e rilascio del tiro.
     void Update()
     {
 
         if(!GameModeSelector.GameStarted) return;
 
-        // Sessione finita o tiri esauriti (SessionConfig.shotsPerSession): non si tira piu'.
+        // Sessione finita o tiri esauriti: non si tira piu'.
         if (SessionManager.Instance != null && !SessionManager.Instance.CanShoot)
         {
             isCharging = false;
@@ -67,10 +64,10 @@ public class BowShooter : MonoBehaviour
         if (fireAction == null || fireAction.action == null) return;
         InputAction action = fireAction.action;
 
+        // Pressione: inizia la carica.
         if (action.WasPressedThisFrame() && cooldownTimer <= 0f)
         {
-            // Nel visore, se il laser destro sta puntando il pannello di taratura il grilletto
-            // serve a cliccare la UI: in quel caso non si carica nessun tiro.
+            // Se il laser destro punta un pannello, il grilletto clicca la UI e non carica.
             bool pointingAtUI = ArrowAimController.Instance != null && ArrowAimController.Instance.IsRightLaserOverUI();
             if (!pointingAtUI)
             {
@@ -78,12 +75,14 @@ public class BowShooter : MonoBehaviour
                 chargeStartTime = Time.time;
             }
         }
+        // Carica 0..1 in base al tempo di pressione.
         if (isCharging)
         {
             float held = Time.time - chargeStartTime;
             currentCharge01 = timeToMaxCharge > 0f ? Mathf.Clamp01(held / timeToMaxCharge) : 1f;
         }
 
+        // Rilascio: velocita' in base alla carica, poi scocca.
         if (action.WasReleasedThisFrame() && isCharging)
         {
             float speed = Mathf.Lerp(minLaunchSpeed, maxLaunchSpeed, currentCharge01);
@@ -94,17 +93,18 @@ public class BowShooter : MonoBehaviour
             cooldownTimer = cooldown;
         }
     }
+    // Crea la freccia e la lancia con la velocita' calcolata.
     void Shoot(float speed, float prepTime)
     {
         if (arrowPrefab == null || spawnPoint == null) return;
 
-        // Ricalcola la mira ADESSO, con la velocita' reale di questo tiro: la direzione di
-        // spawnPoint e' quindi quella esatta dell'istante del rilascio.
+        // Ricalcola la mira con la velocita' di questo tiro, all'istante del rilascio.
         if (ArrowAimController.Instance != null)
         {
             ArrowAimController.Instance.PrepareShot(speed);
         }
 
+        // Conta il tiro per il limite della sessione.
         if (SessionManager.Instance != null)
         {
             SessionManager.Instance.RegisterShotFired();

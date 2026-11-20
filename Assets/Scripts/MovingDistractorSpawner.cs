@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+// Distrattore: oggetti (cubi e sfere) che attraversano la scena dietro al bersaglio.
+// Frequenza e velocita' crescono con l'intensita'; sotto minAttentionToSpawn non compaiono.
 public class MovingDistractorSpawner : MonoBehaviour
 {
     [Header("Frequenza di comparsa (guidata da attentionLevel)")]
@@ -42,15 +44,14 @@ public class MovingDistractorSpawner : MonoBehaviour
     [Tooltip("Spazio minimo (in metri) tra il fondo dell'oggetto e il terreno sotto la traiettoria.")]
     public float groundClearance = 0.15f;
 
-    float timer;
+    float timer; // secondi alla prossima comparsa
 
-    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
-    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    // Generatore proprio del distrattore: con il seme di InterferenceClock le scelte sono riproducibili.
     System.Random rng = new System.Random();
+    // Oggetti in volo, da rimuovere quando il distrattore viene spento o riavviato
     readonly List<GameObject> activeObjects = new List<GameObject>();
 
-    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente smette di
-    // generare oggetti e toglie subito quelli in volo.
+    // Spento dal pannello dell'operatore: rimuove subito gli oggetti in volo.
     void OnDisable()
     {
         foreach (GameObject obj in activeObjects)
@@ -61,6 +62,7 @@ public class MovingDistractorSpawner : MonoBehaviour
         timer = 0f;
     }
 
+    // Si registra per i riavvii della sequenza (InterferenceClock).
     void Start()
     {
         RestartSequence();
@@ -72,7 +74,7 @@ public class MovingDistractorSpawner : MonoBehaviour
         InterferenceClock.OnRestart -= RestartSequence;
     }
 
-    // Inizio del test (o avvio): nuovo generatore dal seme, via gli oggetti in volo, timer a zero.
+    // Inizio del test: nuovo generatore dal seme, oggetti rimossi, timer a zero.
     void RestartSequence()
     {
         rng = InterferenceClock.CreateRandom("MovingObjects");
@@ -84,6 +86,7 @@ public class MovingDistractorSpawner : MonoBehaviour
         timer = 0f;
     }
 
+    // Al termine del timer crea un oggetto; l'intervallo si accorcia con intensita' alta.
     void Update()
     {
         if(ParameterDispatcher.Instance == null) return;
@@ -100,6 +103,7 @@ public class MovingDistractorSpawner : MonoBehaviour
         }
     }
 
+    // Crea un oggetto con dimensione, forma, colore, altezza e velocita' casuali.
     void SpawnDistractor(float attention)
     {
         Camera cam = Camera.main;
@@ -113,17 +117,14 @@ public class MovingDistractorSpawner : MonoBehaviour
             target = found.transform;
         }
 
-        // Direzione orizzontale "chi tira -> bersaglio" e la sua perpendicolare (destra/sinistra
-        // per chi tira). Calcolate dalla posizione del giocatore, non da dove sta guardando.
+        // Direzione orizzontale chi tira -> bersaglio e la sua perpendicolare (destra/sinistra).
         Vector3 away = target.position - head.position;
         away.y = 0f;
         if (away.sqrMagnitude < 0.0001f) away = Vector3.forward;
         away.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, away);
 
-        // Linea di attraversamento parallela alla faccia del bersaglio, distanceBehindTarget
-        // metri dietro di essa: gli oggetti passano da un lato all'altro alle spalle del
-        // bersaglio (e quando ci passano esattamente dietro ne vengono coperti).
+        // Linea di attraversamento parallela al bersaglio, distanceBehindTarget metri dietro di esso.
         Vector3 center = target.position + away * distanceBehindTarget;
         bool leftToRight = rng.Value() > 0.5f;
         Vector3 from = center + right * (leftToRight ? -crossingHalfWidth : crossingHalfWidth);
@@ -132,8 +133,7 @@ public class MovingDistractorSpawner : MonoBehaviour
         // Dimensione casuale tra piccolo e grande.
         float size = rng.Range(minObjectSize, maxObjectSize);
 
-        // Altezza: attorno al centro del bersaglio, ma mai con il fondo dell'oggetto dentro il
-        // terreno (o una pedana) sotto la traiettoria.
+        // Altezza attorno al centro del bersaglio, ma senza entrare nel terreno sotto la traiettoria.
         float height = target.position.y + rng.Range(-verticalRange, verticalRange);
         float minHeight = HighestSurfaceUnder(from, to, head.root, target.position.y + verticalRange + 1f)
                           + size * 0.5f + groundClearance;
@@ -158,8 +158,7 @@ public class MovingDistractorSpawner : MonoBehaviour
             mat.color = colors[rng.Range(0, colors.Length)];
             rend.material = mat;
         }
-        // Velocita': la media la decide la policy (piu' attenzione = piu' veloci), poi ogni
-        // oggetto la varia a caso, cosi' non attraversano tutti allo stesso ritmo.
+        // Velocita' media decisa dall'intensita', con variazione casuale per ogni oggetto.
         float baseSpeed = Mathf.Lerp(minSpeed, maxSpeed, attention);
         float speed = Mathf.Max(0.3f, baseSpeed * rng.Range(1f - speedVariation, 1f + speedVariation));
 
@@ -170,9 +169,8 @@ public class MovingDistractorSpawner : MonoBehaviour
         activeObjects.Add(shape);
     }
 
-    // Altezza della superficie piu' alta sotto la traiettoria (inizio, meta', fine), trovata con
-    // raggi verso il basso che partono da rayStartY. Si ignorano i collider del giocatore (il
-    // CharacterController del rig XR). Se non si trova nulla, si usa la quota dei piedi del giocatore.
+    // Quota della superficie piu' alta sotto la traiettoria (inizio, meta', fine), con raycast verso il basso.
+    // Ignora i collider del giocatore; se non trova nulla usa la quota dei piedi del giocatore.
     float HighestSurfaceUnder(Vector3 from, Vector3 to, Transform rig, float rayStartY)
     {
         float highest = rig.position.y;

@@ -1,6 +1,5 @@
-// I tre profili operativi richiesti dalla traccia. Support = maggiore guida e riduzione dei
-// distrattori. Standard = configurazione neutra. Challenge = minore assistenza/maggiore
-// interferenza.
+// Profili operativi della policy: Support = piu' guida e meno distrattori,
+// Standard = configurazione neutra, Challenge = meno assistenza e piu' interferenza.
 public enum AttentionProfile
 {
     Support,

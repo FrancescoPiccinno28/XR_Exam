@@ -1,26 +1,10 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// =====================================================================================
-// TargetFadeDistractor  -  il bersaglio diventa a tratti semi-trasparente
-// =====================================================================================
-// Ciclo a quattro fasi, con durate CASUALI ogni volta:
-//
-//   SOLIDO (attesa)  ->  SBIADISCE (graduale)  ->  TRASPARENTE (attesa)  ->  TORNA SOLIDO (graduale)
-//
-// Ad esempio: 2 s solido, sbiadisce in 1.5 s, resta trasparente 3 s, torna solido in 2 s,
-// resta solido 10 s, ... Le durate sono estratte a caso negli intervalli qui sotto.
-//
-// QUANTO diventa trasparente lo decide la policy, come per gli altri distrattori:
-// CurrentDistractionIntensity di ParameterDispatcher (attentionLevel x profilo). Con intensita'
-// 0 il bersaglio resta solido; con intensita' 1 scende fino a minAlpha.
-//
-// Bersaglio e faccia usano materiali URP Lit OPACHI, che non possono diventare trasparenti
-// solo abbassando l'alpha: lo script crea a runtime una COPIA trasparente di ogni materiale e
-// la usa solo mentre il bersaglio non e' del tutto solido; quando torna solido rimette il
-// materiale originale. I file dei materiali nel progetto non vengono mai modificati.
-// Collider, punteggio e laser non cambiano: si puo' sempre colpire.
-// =====================================================================================
+// Distrattore: il bersaglio diventa a tratti semitrasparente.
+// Ciclo: solido -> sbiadisce -> trasparente -> torna solido, con durate casuali.
+// L'intensita' decide quanto scende l'opacita' (fino a minAlpha). I materiali opachi vengono
+// sostituiti da copie trasparenti solo durante l'effetto; collider e punteggio non cambiano.
 public class TargetFadeDistractor : MonoBehaviour
 {
     [Header("Riferimenti")]
@@ -40,25 +24,25 @@ public class TargetFadeDistractor : MonoBehaviour
 
     [Header("Stato (sola lettura)")]
     [SerializeField] Phase phase = Phase.Solid;
-    [SerializeField] float currentAlpha = 1f;
+    [SerializeField] float currentAlpha = 1f; // opacita' applicata
 
     // Opacita' attuale del bersaglio (1 = solido): registrata nel log dei tiri.
     public float CurrentOpacity => currentAlpha;
 
     Renderer[] renderers;
-    Material[][] originalMaterials;
-    Material[][] fadeMaterials;
+    Material[][] originalMaterials;   // materiali originali, per renderer
+    Material[][] fadeMaterials;       // copie trasparenti
     Color[][] baseColors;
     bool usingFadeMaterials;
 
-    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
-    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    // Generatore proprio del distrattore: con il seme di InterferenceClock le scelte sono riproducibili.
     System.Random rng = new System.Random();
 
-    float phaseDuration;
-    float phaseTime;
+    float phaseDuration; // durata della fase corrente
+    float phaseTime;     // tempo trascorso nella fase
     float fadeAmount; // 0 = solido, 1 = trasparenza piena
 
+    // Trova il bersaglio e prepara le copie trasparenti dei materiali.
     void Start()
     {
         if (targetRoot == null)
@@ -96,7 +80,7 @@ public class TargetFadeDistractor : MonoBehaviour
         InterferenceClock.OnRestart += RestartSequence;
     }
 
-    // Inizio del test (o avvio): nuovo generatore dal seme, bersaglio solido, ciclo da capo.
+    // Inizio del test: nuovo generatore dal seme, bersaglio solido, ciclo da capo.
     void RestartSequence()
     {
         rng = InterferenceClock.CreateRandom("TargetFade");
@@ -106,6 +90,7 @@ public class TargetFadeDistractor : MonoBehaviour
         EnterPhase(Phase.Solid);
     }
 
+    // Avanza il ciclo delle fasi e applica l'opacita'.
     void Update()
     {
         if (renderers == null) return;
@@ -133,7 +118,7 @@ public class TargetFadeDistractor : MonoBehaviour
                 break;
         }
 
-        // La policy decide quanto in profondita' arriva la trasparenza.
+        // Opacita' minima in base all'intensita'.
         float intensity = ParameterDispatcher.Instance != null
             ? Mathf.Clamp01(ParameterDispatcher.Instance.CurrentDistractionIntensity)
             : 0f;
@@ -141,6 +126,7 @@ public class TargetFadeDistractor : MonoBehaviour
         ApplyAlpha(Mathf.Lerp(1f, lowestAlpha, fadeAmount));
     }
 
+    // Passa alla fase successiva con una durata casuale.
     void EnterPhase(Phase next)
     {
         phase = next;
@@ -153,11 +139,13 @@ public class TargetFadeDistractor : MonoBehaviour
         }
     }
 
+    // Valore casuale nell'intervallo (x, y).
     float RandomIn(Vector2 range)
     {
         return rng.Range(Mathf.Min(range.x, range.y), Mathf.Max(range.x, range.y));
     }
 
+    // Applica l'opacita'; usa le copie trasparenti solo se alpha < 1.
     void ApplyAlpha(float alpha)
     {
         currentAlpha = alpha;
@@ -186,8 +174,7 @@ public class TargetFadeDistractor : MonoBehaviour
         }
     }
 
-    // Copia di un materiale URP Lit impostata come "Transparent" (fusione alpha), come se si
-    // cambiasse Surface Type da Opaque a Transparent nell'Inspector del materiale.
+    // Copia del materiale URP Lit con Surface Type = Transparent (fusione alpha).
     static Material MakeTransparentCopy(Material source)
     {
         Material m = new Material(source) { name = source.name + " (trasparente)" };
@@ -206,8 +193,7 @@ public class TargetFadeDistractor : MonoBehaviour
         return m;
     }
 
-    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente il
-    // bersaglio torna subito solido; riattivandolo, il ciclo riparte da una fase solida.
+    // Spento dal pannello dell'operatore: torna subito solido.
     void OnDisable()
     {
         if (renderers == null) return;
@@ -216,6 +202,7 @@ public class TargetFadeDistractor : MonoBehaviour
         EnterPhase(Phase.Solid);
     }
 
+    // Ripristina i materiali originali e libera le copie.
     void OnDestroy()
     {
         InterferenceClock.OnRestart -= RestartSequence;

@@ -1,7 +1,7 @@
 using System;
 
-// Dati di un singolo tiro, raccolti da ShotLogger (Step 15).
-// Nota: e' diverso da ArrowAimController.ShotRecord (struct annidata usata solo per la mira).
+// Dati di un tiro raccolti da ShotLogger.
+// Diverso da ArrowAimController.ShotRecord, usato solo per la mira.
 [Serializable]
 public class ShotRecord
 {

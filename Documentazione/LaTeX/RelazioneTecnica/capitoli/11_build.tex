@@ -1,0 +1,41 @@
+% =====================================================================
+\chapter{Build}
+% =====================================================================
+\section{Piattaforma}
+La piattaforma di consegna è \textbf{Windows (PC VR)}: l'applicazione gira sul PC e il Quest Pro è collegato con
+Quest Link. In questa configurazione il client Node e il server dell'app sono sullo stesso computer
+(\code{127.0.0.1}), come durante lo sviluppo. Backend di scripting: \textbf{Mono}.
+
+\section{Procedura}
+\begin{enumerate}
+  \item Sul PC Windows: aggiornare il progetto (\code{git pull}) e aprirlo con Unity 6000.4.2f1.
+  \item Verificare che gli strumenti di taratura siano spenti (lo sono di default: vedi il capitolo sull'architettura).
+  \item \emph{Edit $\rightarrow$ Project Settings $\rightarrow$ XR Plug-in Management}, scheda Windows: OpenXR
+        attivo, profilo di interazione dei controller Quest Touch Pro, \emph{Initialize XR on Startup} attivo.
+  \item Nell'app Meta Quest Link: impostare Meta Quest Link come runtime OpenXR attivo.
+  \item \emph{File $\rightarrow$ Build Profiles}: piattaforma Windows, scena \code{SampleScene}; per la misura degli
+        FPS una build \emph{Development} con il Profiler, per la consegna una build normale.
+  \item Compilare in una cartella esterna agli asset (ad esempio \path{Build/}, esclusa da git).
+\end{enumerate}
+
+\section{Contenuto della build ed esecuzione}
+\begin{lstlisting}
+Build/
+|-- XR_Exam.exe               eseguibile
+|-- XR_Exam_Data/             dati; StreamingAssets/ con config e sequenze modificabili
+|-- UnityPlayer.dll, MonoBleedingEdge/, UnityCrashHandler64.exe
++-- Logs/Sessions/...         creata al primo avvio
+\end{lstlisting}
+\begin{enumerate}
+  \item Avviare Quest Link e indossare il visore (senza visore la build parte in modalità desktop).
+  \item Avviare il client: \code{node simulator.js} nella cartella \path{ExternalAttentionClient} (consegnata
+        accanto alla build).
+  \item Avviare \path{XR_Exam.exe}, scegliere la condizione e tirare.
+  \item Controllare i log in \path{Logs/Sessions/} accanto all'eseguibile.
+\end{enumerate}
+
+\begin{nota}{Verifica delle prestazioni}
+Requisito di accettazione: comportamento stabile con obiettivo di 60~FPS sul dispositivo target. La verifica va
+fatta con tutti i distrattori attivi in profilo Challenge (il caso più pesante), con il Profiler collegato alla
+build Development.
+\end{nota}

@@ -1,12 +1,12 @@
 using UnityEngine;
 using UnityEngine.UI;
 
+// Punteggio dei tiri: aggiorna l'interfaccia e passa ogni tiro allo ShotLogger.
 public class ScoreManager : MonoBehaviour
 {
     public static ScoreManager Instance { get; private set; }
 
-    // Avvisa chi e' interessato (es. ScorePopupDistractor) ogni volta che un tiro viene
-    // registrato: punteggio del colpo e se ha preso il bersaglio.
+    // Ad ogni tiro registrato: punteggio del colpo e se ha preso il bersaglio (usato da ScorePopupDistractor).
     public event System.Action<int, bool> OnShotScored;
 
     public Text lastShotText;
@@ -36,10 +36,10 @@ public class ScoreManager : MonoBehaviour
             BuildUI();
         }
 
-        EnsureShotLogger(); // Step 15
+        EnsureShotLogger();
     }
 
-    // Step 15: crea il ShotLogger come figlio di ScoreManager se non c'e' gia'.
+    // Crea lo ShotLogger come figlio, se non c'e' gia'.
     void EnsureShotLogger()
     {
         if (GetComponentInChildren<ShotLogger>() == null)
@@ -50,6 +50,7 @@ public class ScoreManager : MonoBehaviour
         }
     }
 
+    // Canvas sul monitor: punteggio totale e ultimo tiro in alto a sinistra, legenda in basso.
     void BuildUI()
     {
         GameObject canvasGO = new GameObject("ScoreCanvas", typeof(RectTransform));
@@ -74,14 +75,14 @@ public class ScoreManager : MonoBehaviour
             new Vector2(20f, -120f), new Vector2(420f, 50f), TextAnchor.UpperLeft, 24, // sotto le due righe punteggio/tiri
             "");
 
-        // Legenda dei comandi in basso a sinistra: ancora e pivot nell'angolo (0,0) dello
-        // schermo, spostata di 20 px dai bordi, testo allineato in basso a sinistra.
+        // Legenda in basso a sinistra, a 20 px dai bordi.
         controlsLegendText = CreateLabel(canvasGO.transform, "ControlsLegendText",
             new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
             new Vector2(20f, 20f), new Vector2(440f, 90f), TextAnchor.LowerLeft, 22,
             controlsLegend);
     }
 
+    // Crea un testo ancorato sul canvas.
     Text CreateLabel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
         Vector2 anchoredPos, Vector2 size, TextAnchor alignment, int fontSize, string initialText)
     {
@@ -111,6 +112,7 @@ public class ScoreManager : MonoBehaviour
         return text;
     }
 
+    // Chiamato da ArrowController all'impatto (o al tiro perso): aggiorna i testi e registra il tiro.
     public void RegisterHit(int score, bool hitTarget, float distanceFromCenter, float localX, float localY, float prepTime,
                             float aimStabilityCm = -1f)
     {
@@ -133,7 +135,7 @@ public class ScoreManager : MonoBehaviour
 
         Debug.Log($"[Archery] Colpo: {score} punti (totale {totalScore})");
 
-        // Step 15: registra il tiro nei log (txt + csv)
+        // Registra il tiro nei log
         if (ShotLogger.Instance != null)
         {
             ShotLogger.Instance.RegisterShot(score, hitTarget, distanceFromCenter, localX, localY, prepTime, aimStabilityCm);

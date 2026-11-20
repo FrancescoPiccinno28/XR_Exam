@@ -3,10 +3,10 @@ using System.Globalization;
 using System.IO;
 using UnityEngine;
 
-// Piccole funzioni comuni a tutti i file CSV dei log: numeri sempre con il punto decimale
-// (InvariantCulture, indipendente dalla lingua del sistema) e testo con escaping RFC 4180.
+// Funzioni comuni ai file CSV dei log: numeri con il punto decimale e testo con escaping RFC 4180.
 public static class CsvUtil
 {
+    // Float con 3 decimali.
     public static string F(float value)
     {
         return value.ToString("F3", CultureInfo.InvariantCulture);
@@ -17,6 +17,7 @@ public static class CsvUtil
         return value.ToString(CultureInfo.InvariantCulture);
     }
 
+    // Mette tra virgolette i testi con virgole, virgolette o a capo.
     public static string Escape(string value)
     {
         if (string.IsNullOrEmpty(value)) return string.Empty;
@@ -25,11 +26,13 @@ public static class CsvUtil
         return "\"" + value.Replace("\"", "\"\"") + "\"";
     }
 
+    // Data e ora locali con i millisecondi.
     public static string Now()
     {
         return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
     }
 
+    // Crea (o sovrascrive) il file con la riga di intestazione.
     public static void WriteHeader(string path, string header)
     {
         try
@@ -42,6 +45,7 @@ public static class CsvUtil
         }
     }
 
+    // Aggiunge una riga in coda al file.
     public static void AppendRow(string path, params string[] fields)
     {
         if (string.IsNullOrEmpty(path)) return;
@@ -55,7 +59,7 @@ public static class CsvUtil
         }
     }
 
-    // Toglie dai nomi dei file i caratteri non ammessi (es. un ID partecipante con '/').
+    // Sostituisce i caratteri non ammessi nei nomi di file (es. '/' in un ID).
     public static string SafeFileName(string text)
     {
         if (string.IsNullOrEmpty(text)) return "X";

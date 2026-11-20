@@ -1,0 +1,58 @@
+% =====================================================================
+\chapter{Parametri dell'output XR}
+% =====================================================================
+\section{Distrattori}\label{sec:distrattori}
+Ogni distrattore legge solo i valori pubblicati da \code{ParameterDispatcher} e si spegne del tutto quando
+viene disattivato dal pannello. I valori letti sono \code{CurrentDistractionIntensity} e \code{CurrentProfile};
+le notifiche usano anche \code{CurrentNotificationCount} e \code{CurrentNotificationDistraction}.
+
+\begin{xltabular}{\textwidth}{P{3.9cm} L L}
+\toprule
+\textbf{Distrattore (codice nei log)} & \textbf{Comportamento} & \textbf{Cosa lo guida} \\
+\midrule
+\endhead
+Sfocatura del bersaglio (\code{Blur}) & Depth of Field gaussiano tra 10 e 17~m (volume URP) & BlurWeight =
+livello guida \\ \addlinespace[0.3em]
+Oggetti in movimento (\code{MovingObjects}) & Cubi e sfere di 0.35--1.5~m che attraversano la scena 1.5~m dietro
+il bersaglio & Frequenza (da ogni 6~s a ogni 1~s) e velocità (1.5--6~m/s) crescono con l'intensità; nessuno sotto
+0.15 \\ \addlinespace[0.3em]
+Luci sui pali (\code{PillarLights}) & Lampade sui quattro pali con luce colorata pulsante e alone (Bloom) &
+Intensità (fino a 60) e velocità di pulsazione (0.5--4~Hz) \\ \addlinespace[0.3em]
+Notifiche lampeggianti (\code{Notifications}) & Icone con \guillemotleft!\guillemotright{} ai bordi della vista che
+lampeggiano e cambiano posizione; nel visore sono davanti agli occhi & Numero (max 2 in Standard, 5 in Challenge) e
+frequenza; assenti in Support \\ \addlinespace[0.3em]
+Sfondo che cambia colore (\code{BackdropColor}) & Il pannello dietro il bersaglio cambia colore & Standard:
+gradiente continuo; Challenge: cambi netti a intervalli casuali; Support: torna al colore base \\ \addlinespace[0.3em]
+Bersaglio trasparente (\code{TargetFade}) & Il bersaglio sbiadisce e torna solido con durate casuali & Opacità
+minima fino a 0.2 con intensità massima \\ \addlinespace[0.3em]
+Suoni di disturbo (\code{Audio}) & Suoni sintetizzati (notifiche, vibrazioni, colpi, allarme) spazializzati di
+lato o alle spalle & Intervallo da 12~s a 2~s, volume 0.2--0.9; allarme e doppio suono solo in Challenge \\ \addlinespace[0.3em]
+Punteggio al centro (\code{ScorePopup}) & Dopo ogni tiro il punteggio compare al centro della vista, si ingrandisce
+e svanisce & Solo con intensità almeno 0.6 \\ \bottomrule
+\end{xltabular}
+
+\section{Aiuti del profilo Support}\label{sec:aiuti}
+\code{SupportAssistController} applica tre parametri di assistenza, decisi dalla policy e letti dal dispatcher.
+Tutti i segni sono piatti sulla superficie del bersaglio, così nel visore appaiono identici ai due occhi.
+
+\begin{xltabular}{\textwidth}{L P{3.4cm} P{1.75cm} P{1.95cm}}
+\toprule
+\textbf{Parametro} & \textbf{Support} & \textbf{Standard} & \textbf{Challenge} \\
+\midrule
+\endhead
+Evidenza del bersaglio (\code{TargetSaliency}): contorno dorato pulsante e anello sul centro & 0.5--1, più forte
+con attenzione bassa & 0 & 0 \\ \addlinespace[0.3em]
+Dimensione del mirino (\code{ReticleScale}); in Support colore secondo il punteggio previsto & 1.8 (verde 8--10,
+giallo 5--7, rosso) & 1.0 & 0.6 \\ \addlinespace[0.3em]
+Guida della traiettoria (\code{TrajectoryGuide}): traiettoria prevista, punto d'impatto, freccia di correzione &
+Attiva & --- & --- \\ \addlinespace[0.3em]
+Vignettatura periferica (\code{Vignette}) & $0.5 \times (1 - \text{livello guida})$ & --- & --- \\ \bottomrule
+\end{xltabular}
+
+\section{Scenografia}
+Dietro il bersaglio è presente una tribuna ad arco: gradoni, sedili per settore, pubblico stilizzato generato da
+un seme fisso, due torri faro. Nella scena c'è solo l'oggetto \code{Spalti} con il componente
+\code{StadiumGenerator}, che all'avvio costruisce la geometria da codice (una mesh per colore, quindi poche draw
+call) a partire dai parametri dell'Inspector: forma, numero di file, occupazione, colori. In Edit mode la tribuna
+non è visibile; compare in Play e nella build. È senza collider, senza animazioni e identica in tutte le
+condizioni, quindi non introduce distrazione variabile.

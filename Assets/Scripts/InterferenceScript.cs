@@ -3,35 +3,9 @@ using System.Globalization;
 using System.IO;
 using UnityEngine;
 
-// =====================================================================================
-// InterferenceScript  -  sequenza di interferenza RIPRODUCIBILE (modalita' Test)
-// =====================================================================================
-// Due file, uno per condizione (stesso formato):
-//   - Test (interferenza VARIABILE):  TestSequences/interferenza_test_01.csv - livello e profilo
-//     cambiano nel tempo, sempre allo stesso modo;
-//   - Baseline (interferenza FISSA):  TestSequences/baseline.csv - una sola riga, livello e
-//     profilo costanti per tutta la sessione (la "condizione non adattiva di riferimento" della
-//     traccia).
-// In entrambe:
-//   - lo stato dell'utente (focus, carico cognitivo, confidence) arriva dal SERVER, come in
-//     Adattiva (AttentionDataReader): viene misurato e registrato nei log;
-//   - i DISTRATTORI invece seguono questa sequenza scritta, identica a ogni esecuzione:
-//       * Level (0..1) prende il posto di attentionLevel nel calcolo dei parametri dell'output
-//         (intensita' dei distrattori, notifiche, sfocatura, vignettatura, aiuti);
-//       * Profile (Support/Standard/Challenge) cambia il profilo in istanti prestabiliti
-//         (cella vuota = profilo invariato);
-//       * il SEME rende identiche le scelte "casuali" dei distrattori (posizioni, colori,
-//         durate, suoni...), tramite InterferenceClock.
-//
-// File: StreamingAssets/TestSequences/interferenza_test_01.csv
-//   # seed=20261111                 (riga di commento facoltativa con il seme)
-//   Time_s,Level,Profile
-//   0,0.30,Standard
-//   30,0.70,
-//   ...
-// Level e' interpolato linearmente tra le righe; il profilo vale dalla sua riga in poi.
-// Creato da PlayerStateController; avviato/fermato da SetMode (Test).
-// =====================================================================================
+// Sequenza di interferenza per Test (interferenza_test_01.csv, variabile) e Baseline (baseline.csv, costante).
+// Il file (Time_s,Level,Profile + "# seed=") decide livello e profilo nel tempo; il seme rende
+// riproducibili i distrattori tramite InterferenceClock. Level e' interpolato tra le righe.
 public class InterferenceScript : MonoBehaviour
 {
     public static InterferenceScript Instance { get; private set; }
@@ -47,6 +21,7 @@ public class InterferenceScript : MonoBehaviour
     public bool loop = true;
 
     [Header("Stato (sola lettura)")]
+    // Valori mostrati nell'Inspector
     [SerializeField] bool loaded;
     [SerializeField] bool running;
     [SerializeField] int seed;
@@ -66,6 +41,7 @@ public class InterferenceScript : MonoBehaviour
     public string FileName => scriptFileName;
     public bool IsBaseline => isBaseline;
 
+    // Riga del file: istante, livello e profilo facoltativo (vuoto = invariato).
     struct Row
     {
         public float time;
@@ -90,7 +66,7 @@ public class InterferenceScript : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
-    // baseline = true -> baseline.csv (interferenza fissa); false -> sequenza di Test (variabile).
+    // Avvia la sequenza: baseline.csv se baseline, altrimenti quella di Test.
     public void StartScript(bool baseline)
     {
         string file = baseline ? baselineFileName : testFileName;
@@ -113,6 +89,7 @@ public class InterferenceScript : MonoBehaviour
         Debug.Log($"[InterferenceScript] {(baseline ? "Baseline" : "Test")} avviato: sequenza '{scriptFileName}', seme {seed}, durata {Duration:F0} s{(loop ? " (in loop)" : "")}");
     }
 
+    // Ferma la sequenza: i distrattori tornano a seguire l'attenzione.
     public void StopScript()
     {
         if (!running) return;
@@ -121,6 +98,7 @@ public class InterferenceScript : MonoBehaviour
         Debug.Log("[InterferenceScript] Test terminato: i distrattori tornano a seguire l'attenzione.");
     }
 
+    // Aggiorna livello e profilo in base al tempo di InterferenceClock.
     void Update()
     {
         if (!IsRunning) return;
@@ -128,6 +106,7 @@ public class InterferenceScript : MonoBehaviour
         Evaluate(elapsed);
     }
 
+    // Calcola livello (interpolato) e profilo all'istante t.
     void Evaluate(float t)
     {
         if (rows.Count == 0) return;
@@ -150,7 +129,7 @@ public class InterferenceScript : MonoBehaviour
         float k = span > 0f ? (t - a.time) / span : 0f;
         currentLevel = Mathf.Clamp01(Mathf.Lerp(a.level, b.level, k));
 
-        // Profilo: l'ultimo indicato fino a questa riga (le celle vuote lo lasciano invariato).
+        // Profilo: l'ultimo indicato fino a questa riga.
         HasScriptedProfile = false;
         for (int i = index; i >= 0; i--)
         {
@@ -162,6 +141,7 @@ public class InterferenceScript : MonoBehaviour
         currentProfileName = HasScriptedProfile ? CurrentScriptedProfile.ToString() : "-";
     }
 
+    // Legge il file: seme dal commento "# seed=", poi le righe valide ordinate per tempo.
     void Load()
     {
         rows.Clear();

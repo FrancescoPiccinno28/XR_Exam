@@ -1,11 +1,8 @@
 using System;
 using UnityEngine;
 
-// STAGE 2 della pipeline (State Provider -> Policy Manager -> Parameter Dispatcher -> XR
-// Output): ascolta il provider attivo (per ora sempre ManualUserStateProvider, collegato "a
-// mano" in PlayerStateController.Awake) e calcola un attentionLevel. Il profilo
-// (Support/Standard/Challenge) e' scelto esplicitamente con SetProfile(...): nessuna
-// automazione ancora - arriva allo Step 12.
+// Policy adattiva: dallo stato dell'utente calcola attentionLevel, profilo e parametri
+// dell'output, e li pubblica con OnAdaptiveOutputUpdated (letto da ParameterDispatcher).
 public class AdaptivePolicyManager : MonoBehaviour
 {
     public static AdaptivePolicyManager Instance { get; private set; }
@@ -24,6 +21,7 @@ public class AdaptivePolicyManager : MonoBehaviour
     public float standardDistractionMultiplier = 1.0f;
     public float challengeDistractionMultiplier = 1.6f;
 
+    // Vignettatura (solo Support) e notifiche (solo Standard e Challenge).
     [Header("Terzo parametro per profilo")]
     public float supportPeripheralAttenuation = 0.5f;
     public float standardNotificationMultiplier = 0.6f;
@@ -45,18 +43,20 @@ public class AdaptivePolicyManager : MonoBehaviour
     public int ProfileTransitionCount { get; private set; }
     public float LastProfileTransitionTime { get; private set; }
 
+    // Isteresi: per ogni confine si sale con la soglia "Rise" e si scende con la "Fall".
     [Header("Auto-adattamento del progilo (solo in modalità Adattiva)")]
     public bool autoAdaptProfile;
     [Range(0f, 1f)] public float supportRiseThreshold= 0.35f;
     [Range(0f, 1f)] public float supportFallThreshold= 0.25f;
     [Range(0f, 1f)] public float challengeRiseThreshold= 0.65f;
     [Range(0f, 1f)] public float challengeFallThreshold= 0.55f;
-    public float minDwellSeconds = 3f;
+    public float minDwellSeconds = 3f; // tempo minimo tra due cambi automatici
 
     float lastAutoSwitchTime = -Mathf.Infinity;
 
-    IUserStateProvider activeProvider;
+    IUserStateProvider activeProvider; // sorgente dello stato in uso (slider o server)
 
+    // Creato all'avvio, prima della scena, e mantenuto tra le scene.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Bootstrap()
     {
@@ -74,8 +74,7 @@ public class AdaptivePolicyManager : MonoBehaviour
         }
         Instance = this;
 
-        // Output iniziale (prima che arrivi il primo stato): mirino a dimensione normale,
-        // nessun aiuto attivo.
+        // Output iniziale, prima del primo stato: mirino normale e nessun aiuto.
         CurrentOutput = new AdaptiveOutput
         {
             profile = CurrentProfile,
@@ -83,6 +82,7 @@ public class AdaptivePolicyManager : MonoBehaviour
         };
     }
 
+    // Cambia la sorgente dello stato (chiamato da PlayerStateController al cambio di modalità).
     public void SetActiveProvider(IUserStateProvider provider)
     {
         if (activeProvider != null)
@@ -97,9 +97,8 @@ public class AdaptivePolicyManager : MonoBehaviour
         }
     }
 
-    // Motivo dell'ultimo cambio di profilo ("operatore", "auto-adattamento", "sequenza di test",
-    // "baseline"):
-    // letto da chi ascolta OnProfileChanged (log degli eventi e delle transizioni).
+    // Motivo dell'ultimo cambio: "operatore", "auto-adattamento", "sequenza di test" o "baseline".
+    // Lo leggono i log quando ricevono OnProfileChanged.
     public string LastProfileChangeReason { get; private set; } = "";
 
     void ChangeProfile(AttentionProfile profile, string reason)
@@ -111,6 +110,7 @@ public class AdaptivePolicyManager : MonoBehaviour
         OnProfileChanged?.Invoke(CurrentProfile);
     }
 
+    // Profilo scelto dall'operatore: riavvia anche il tempo minimo di permanenza.
     public void SetProfile(AttentionProfile profile)
     {
         if (profile == CurrentProfile) return;
@@ -128,17 +128,18 @@ public class AdaptivePolicyManager : MonoBehaviour
         }
     }
 
+    // attentionLevel = clamp01(focus - peso * carico) * confidence
     float ComputeAttentionLevel(UserState state)
     {
         float rawLevel = Mathf.Clamp01(state.focus - state.cognitiveLoad * cognitiveLoadWeight);
         return rawLevel * Mathf.Clamp01(state.confidence);
     }
 
-    // Ultimo attentionLevel MISURATO (dal provider attivo). In modalita' Test viene solo
-    // registrato: i parametri dell'output seguono invece la sequenza scritta (InterferenceScript).
+    // Ultimo attentionLevel misurato. In Test e Baseline viene solo registrato.
     float lastAttentionLevel;
     float nextScriptedPublishTime;
 
+    // Nuovo stato dalla sorgente: ricalcola indice, profilo e output.
     void HandleStateUpdated(UserState state)
     {
         lastAttentionLevel = ComputeAttentionLevel(state);
@@ -148,8 +149,8 @@ public class AdaptivePolicyManager : MonoBehaviour
         PublishOutput();
     }
 
-    // Modalita' Test e Baseline: la sequenza di interferenza cambia nel tempo anche se il server
-    // non manda nulla, quindi l'output va ricalcolato con regolarita' (20 volte al secondo).
+    // Test e Baseline: la sequenza cambia nel tempo anche senza nuovi stati,
+    // quindi l'output si ricalcola 20 volte al secondo.
     void Update()
     {
         InterferenceScript script = InterferenceScript.Instance;
@@ -164,7 +165,7 @@ public class AdaptivePolicyManager : MonoBehaviour
         }
     }
 
-    // Test e Baseline: il profilo e' quello scritto nel file della sequenza.
+    // Test e Baseline: impone il profilo scritto nel file della sequenza.
     void ApplyScriptedProfile(InterferenceScript script)
     {
         if (!script.HasScriptedProfile || script.CurrentScriptedProfile == CurrentProfile) return;
@@ -173,12 +174,13 @@ public class AdaptivePolicyManager : MonoBehaviour
         Debug.Log($"[AdaptivePolicyManager] Cambio profilo ({reason}, t={script.Elapsed:F1}s) -> {CurrentProfile}");
     }
 
+    // Calcola tutti i parametri dell'output e li pubblica.
     void PublishOutput()
     {
         float attentionLevel = lastAttentionLevel;
 
-        // Livello che GUIDA i parametri dell'output: quello misurato, oppure in Test quello
-        // scritto nella sequenza riproducibile.
+        // driveLevel: livello che guida i parametri. attentionLevel misurato, oppure
+        // il Level del file in Test e Baseline.
         InterferenceScript script = InterferenceScript.Instance;
         bool scripted = script != null && script.IsRunning;
         if (scripted) ApplyScriptedProfile(script); // il profilo del file vale gia' dal primo output
@@ -187,6 +189,8 @@ public class AdaptivePolicyManager : MonoBehaviour
         float distractionMultiplier = GetDistractionMultiplier(CurrentProfile);
         float distractionIntensity = Mathf.Clamp01(driveLevel * distractionMultiplier);
 
+        // Support: vignettatura piu' forte con attenzione bassa, nessuna notifica.
+        // Standard e Challenge: notifiche, in numero proporzionale all'intensita'.
         float peripheralAttenuation = 0f;
         float notificationDistraction = 0f;
         int notificationCount = 0;
@@ -206,8 +210,8 @@ public class AdaptivePolicyManager : MonoBehaviour
 
         }
 
-        // Aiuti all'utente: dipendono dal profilo (e, in Support, anche da quanto e' bassa
-        // l'attenzione: meno attenzione = bersaglio piu' evidente).
+        // Aiuti: solo in Support (bersaglio piu' evidente con attenzione bassa);
+        // in Challenge il mirino e' ridotto.
         float targetSaliency = 0f;
         float reticleScale = standardReticleScale;
         float trajectoryGuide = 0f;
@@ -251,6 +255,7 @@ public class AdaptivePolicyManager : MonoBehaviour
         }
     }
 
+    // Attiva l'auto-adattamento (modalità Adattiva); il primo cambio arriva dopo minDwellSeconds.
     public void SetAutoAdapt(bool enabled)
     {
        autoAdaptProfile = enabled;
@@ -260,6 +265,8 @@ public class AdaptivePolicyManager : MonoBehaviour
         }
     }
 
+    // Isteresi a doppia soglia + tempo minimo di permanenza.
+    // Si passa un solo profilo alla volta (Support <-> Standard <-> Challenge).
     void EvaluateAutoProfile(float attentionLevel)
     {
         if(!autoAdaptProfile) return;

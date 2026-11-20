@@ -2,23 +2,9 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// =====================================================================================
-// AudioDistractor  -  suoni di disturbo (nessun elemento visibile)
-// =====================================================================================
-// A intervalli casuali fa partire un suono "da vita quotidiana" da una direzione casuale ai
-// lati o alle spalle di chi tira (mai davanti): notifica, messaggio, vibrazione del telefono,
-// colpi alla porta e, solo in Challenge, un allarme. I suoni sono 3D: nel visore si sentono
-// arrivare da quella direzione e cambiano girando la testa.
-//
-// Come gli altri distrattori legge i comandi SOLO da ParameterDispatcher:
-//  - CurrentDistractionIntensity (attentionLevel x profilo) decide quanto spesso e quanto forte
-//    (sotto minIntensityToPlay non suona nulla);
-//  - CurrentProfile: in Challenge si aggiunge l'allarme e a volte un secondo suono subito dopo
-//    il primo.
-//
-// Il progetto non contiene file audio: i suoni vengono SINTETIZZATI via codice all'avvio
-// (onde sinusoidali/quadre/rumore con inviluppi), quindi non serve importare nulla.
-// =====================================================================================
+// Distrattore sonoro: a intervalli casuali un suono 3D (notifica, messaggio, vibrazione, colpi alla porta)
+// arriva dai lati o da dietro. Intensita' = frequenza e volume; in Challenge anche allarme e doppio suono.
+// I suoni sono sintetizzati via codice all'avvio: nessun file audio.
 public class AudioDistractor : MonoBehaviour
 {
     [Header("Frequenza (guidata da CurrentDistractionIntensity)")]
@@ -40,19 +26,19 @@ public class AudioDistractor : MonoBehaviour
     [Tooltip("Probabilita' che a un suono ne segua subito un secondo.")]
     [Range(0f, 1f)] public float doubleSoundChance = 0.35f;
 
-    const int SourcePoolSize = 4;
+    const int SourcePoolSize = 4; // sorgenti audio riutilizzate a rotazione
 
     readonly List<AudioClip> everydayClips = new List<AudioClip>();
     AudioClip alarmClip;
     AudioSource[] sources;
     int nextSource;
-    float timer;
-    float followUpTimer = -1f;
+    float timer;               // secondi al prossimo suono
+    float followUpTimer = -1f; // secondo suono ravvicinato in attesa (-1 = nessuno)
 
-    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
-    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    // Generatore proprio del distrattore: con il seme di InterferenceClock le scelte sono riproducibili.
     System.Random rng = new System.Random();
 
+    // Crea sorgenti e suoni e si registra per i riavvii della sequenza.
     void Start()
     {
         BuildClips();
@@ -61,7 +47,7 @@ public class AudioDistractor : MonoBehaviour
         InterferenceClock.OnRestart += RestartSequence;
     }
 
-    // Inizio del test (o avvio): nuovo generatore dal seme, suoni in corso fermati, timer da capo.
+    // Inizio del test: nuovo generatore dal seme, suoni fermati, timer da capo.
     void RestartSequence()
     {
         rng = InterferenceClock.CreateRandom("Audio");
@@ -74,6 +60,7 @@ public class AudioDistractor : MonoBehaviour
         }
     }
 
+    // Al termine del timer fa partire un suono; l'intervallo si accorcia con intensita' alta.
     void Update()
     {
         if (sources == null || ParameterDispatcher.Instance == null) return;
@@ -102,6 +89,7 @@ public class AudioDistractor : MonoBehaviour
         timer = Mathf.Lerp(maxInterval, minInterval, intensity) * rng.Range(0.6f, 1.4f);
     }
 
+    // Suono casuale da una posizione casuale ai lati o alle spalle di chi tira.
     void PlayRandomSound(float intensity, bool challenge)
     {
         Camera cam = Camera.main;
@@ -129,8 +117,7 @@ public class AudioDistractor : MonoBehaviour
         source.Play();
     }
 
-    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente i suoni in
-    // corso si interrompono e non ne partono altri.
+    // Spento dal pannello dell'operatore: i suoni si interrompono.
     void OnDisable()
     {
         followUpTimer = -1f;
@@ -141,6 +128,7 @@ public class AudioDistractor : MonoBehaviour
         }
     }
 
+    // Libera i suoni generati.
     void OnDestroy()
     {
         InterferenceClock.OnRestart -= RestartSequence;
@@ -150,6 +138,7 @@ public class AudioDistractor : MonoBehaviour
 
     // ---------------- Sorgenti audio ----------------
 
+    // Pool di AudioSource 3D figlie del componente.
     void BuildSources()
     {
         sources = new AudioSource[SourcePoolSize];
@@ -170,6 +159,7 @@ public class AudioDistractor : MonoBehaviour
 
     // ---------------- Sintesi dei suoni ----------------
 
+    // Genera i suoni con onde e inviluppi.
     void BuildClips()
     {
         var noise = new System.Random(12345);
@@ -212,6 +202,7 @@ public class AudioDistractor : MonoBehaviour
         return Mathf.Sin(2f * Mathf.PI * frequency * t);
     }
 
+    // Crea un AudioClip mono campionando wave(t) per la durata indicata.
     static AudioClip MakeClip(string name, float seconds, Func<float, float> wave)
     {
         int rate = AudioSettings.outputSampleRate;

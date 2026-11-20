@@ -5,24 +5,9 @@ using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
-// =====================================================================================
-// ArrowAimController  
-// =====================================================================================
-
-//
-// 
-//   1. Si prende il RAGGIO DI MIRA:
-//        - visore:  il laser del Near-Far Interactor destro, esattamente come viene
-//                   disegnato (origine "stabilizzata" curveOrigin, vedi sotto);
-//        - desktop: il raggio che parte dalla camera e passa per il cursore del mouse.
-//   2. Si calcola il PUNTO MIRATO = dove quel raggio incrocia la superficie anteriore
-//      del bersaglio (la faccia del BoxCollider di TargetFace, cioe' esattamente dove
-//      il laser si ferma).
-//   3. ArrowSpawnPoint viene orientato DALLA SUA POSIZIONE VERSO IL PUNTO MIRATO.
-//
-//
-
-// =====================================================================================
+// Mira della freccia. Ogni frame: raggio di mira (laser destro nel visore, mouse da desktop),
+// punto mirato = intersezione con la faccia anteriore del bersaglio, ArrowSpawnPoint orientato
+// verso quel punto. Calcola anche l'impatto previsto e la stabilita' della mira per i log.
 [DefaultExecutionOrder(100)] // gira dopo XR Interaction Toolkit: usa le pose gia' aggiornate del frame
 public class ArrowAimController : MonoBehaviour
 {
@@ -83,8 +68,7 @@ public class ArrowAimController : MonoBehaviour
     public bool showArrowTrail = true;
 
     [Header("Debug visivo (segni piatti sulla superficie del bersaglio)")]
-    // Strumenti di taratura: spenti di default per le sessioni e la build, ma lasciati nel
-    // codice per poterli riaccendere (dall'Inspector o, per il pannello, con X / T).
+    // Strumenti di taratura, spenti di default (riattivabili dall'Inspector; il pannello anche con X / T).
     [Tooltip("Disco ROSSO: il punto mirato (dove il laser tocca il bersaglio).")]
     public bool showAimMarker = false;
     [Tooltip("Disco BLU: dove arrivera' la freccia se la rilasci ADESSO (con la gravita' e la carica attuale).")]
@@ -105,6 +89,7 @@ public class ArrowAimController : MonoBehaviour
     public int aimStabilityMinSamples = 5;
 
     // ---------------- Stato (sola lettura per gli altri script) ----------------
+    // Valori calcolati a ogni frame, letti dagli altri script
     public bool HasAimPoint { get; private set; }
     public Vector3 AimPoint { get; private set; }
     public bool HasTargetPlane { get; private set; }
@@ -116,7 +101,7 @@ public class ArrowAimController : MonoBehaviour
     public Collider[] PlayerRigColliders { get; private set; }
     public float ArrowTipOffset { get; private set; } = 0.35f;
 
-    // Fotografia dell'istante dello sparo, usata per misurare l'errore dopo l'impatto.
+    // Dati di mira all'istante del rilascio, usati da AimDebugVisuals dopo l'impatto.
     public struct ShotRecord
     {
         public bool valid;
@@ -131,6 +116,7 @@ public class ArrowAimController : MonoBehaviour
         public float aimStabilityCm;         // dispersione RMS del punto mirato prima del rilascio (cm); -1 = non misurabile
     }
 
+    // Punto mirato con il suo istante, per la stabilita' della mira.
     struct AimSample
     {
         public float time;
@@ -147,7 +133,7 @@ public class ArrowAimController : MonoBehaviour
     RectTransform reticleRect;
     Image reticleImage;
 
-    // Valori iniziali, per il tasto "Ripristina"
+    // Valori iniziali, per il pulsante "Ripristina" del pannello di taratura
     struct TuningSnapshot
     {
         public float sx, sy, sz, yaw, pitch, gravityScale, markerSize, minSpeed, maxSpeed;
@@ -155,6 +141,7 @@ public class ArrowAimController : MonoBehaviour
     }
     TuningSnapshot defaults;
 
+    // Singleton e valori iniziali per il ripristino.
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -165,18 +152,19 @@ public class ArrowAimController : MonoBehaviour
         Instance = this;
     }
 
+    // Riferimenti mancanti, collider del giocatore, distanza della punta e strumenti di taratura.
     void Start()
     {
         if (bowShooter == null) bowShooter = FindAnyObjectByType<BowShooter>();
         if (referenceCamera == null) referenceCamera = Camera.main;
 
-        // Tutti i collider del rig XR (in particolare il CharacterController del corpo).
+        // Collider del rig XR (CharacterController del corpo), ignorati dalle frecce.
         if (arrowSpawnPoint != null)
         {
             PlayerRigColliders = arrowSpawnPoint.root.GetComponentsInChildren<Collider>(true);
         }
 
-        // Distanza tra il centro della freccia e la sua punta, letta dal prefab.
+        // Distanza tra centro e punta della freccia, letta dal prefab.
         if (bowShooter != null && bowShooter.arrowPrefab != null)
         {
             CapsuleCollider capsule = bowShooter.arrowPrefab.GetComponent<CapsuleCollider>();
@@ -188,11 +176,12 @@ public class ArrowAimController : MonoBehaviour
 
         CaptureDefaults();
 
-        // Strumenti di taratura (creati a runtime: non serve aggiungerli alla scena).
+        // Strumenti di taratura (creati a runtime).
         if (GetComponent<AimDebugVisuals>() == null) gameObject.AddComponent<AimDebugVisuals>();
         if (GetComponent<AimTuningPanel>() == null) gameObject.AddComponent<AimTuningPanel>();
     }
 
+    // Mira con la velocita' della carica attuale (anteprima), campionamento e mirino desktop.
     void Update()
     {
         float previewSpeed = bowShooter != null
@@ -219,9 +208,8 @@ public class ArrowAimController : MonoBehaviour
         if (remove > 0) aimSamples.RemoveRange(0, remove);
     }
 
-    // Dispersione del punto mirato nella finestra prima del rilascio: radice della media dei
-    // quadrati delle distanze dal punto medio, in centimetri. Piu' e' bassa, piu' la mira era
-    // ferma. -1 se nella finestra ci sono troppo pochi campioni (es. laser fuori dal bersaglio).
+    // Stabilita' della mira: dispersione RMS del punto mirato attorno alla media nella finestra
+    // prima del rilascio, in cm. -1 se i campioni sono troppo pochi (es. laser fuori dal bersaglio).
     public float ComputeAimStabilityCm()
     {
         if (aimSamples.Count < Mathf.Max(2, aimStabilityMinSamples)) return -1f;
@@ -235,9 +223,8 @@ public class ArrowAimController : MonoBehaviour
         return Mathf.Sqrt(sumSq / aimSamples.Count) * 100f;
     }
 
-    // Chiamato da BowShooter nell'istante esatto dello sparo, PRIMA di creare la freccia:
-    // ricalcola la mira con la velocita' reale del tiro, cosi' non dipende dall'ordine in cui
-    // Unity esegue gli Update dei vari script.
+    // Chiamato da BowShooter al rilascio, prima di creare la freccia: ricalcola la mira con la
+    // velocita' reale e salva i dati del tiro (LastShot).
     public void PrepareShot(float speed)
     {
         ApplySpawnOffset();
@@ -260,14 +247,14 @@ public class ArrowAimController : MonoBehaviour
         };
     }
 
-    // true se nel visore il laser destro sta puntando un elemento UI (es. il pannello di
-    // taratura): in quel caso il grilletto serve a cliccare la UI, non a tirare.
+    // true se nel visore il laser destro punta un elemento UI: il grilletto clicca, non tira.
     public bool IsRightLaserOverUI()
     {
         if (!UnityEngine.XR.XRSettings.isDeviceActive || rightNearFarInteractor == null) return false;
         return rightNearFarInteractor.TryGetUIModel(out TrackedDeviceModel model) && model.currentRaycast.isValid;
     }
 
+    // Spostamento di ArrowSpawnPoint rispetto alla mano (taratura).
     void ApplySpawnOffset()
     {
         if (arrowSpawnPoint != null)
@@ -276,6 +263,7 @@ public class ArrowAimController : MonoBehaviour
         }
     }
 
+    // Calcola punto mirato, direzione di lancio e impatto previsto per la velocita' data.
     void UpdateAim(float speed)
     {
         CurrentLaunchSpeed = speed;
@@ -285,7 +273,7 @@ public class ArrowAimController : MonoBehaviour
         Ray aimRay;
         bool hasRay = vr ? TryGetLaserRay(out aimRay) : TryGetMouseRay(out aimRay);
 
-        // 1-2) punto mirato = raggio di mira intersecato con la faccia anteriore del bersaglio
+        // Punto mirato = raggio di mira intersecato con la faccia anteriore del bersaglio
         HasAimPoint = false;
         if (hasRay && HasTargetPlane)
         {
@@ -299,7 +287,7 @@ public class ArrowAimController : MonoBehaviour
 
         if (arrowSpawnPoint == null) return;
 
-        // 3) direzione dalla posizione reale di ArrowSpawnPoint verso il punto mirato
+        // Direzione da ArrowSpawnPoint verso il punto mirato (balistica se compensateGravity)
         Vector3 direction;
         if (HasAimPoint)
         {
@@ -315,7 +303,7 @@ public class ArrowAimController : MonoBehaviour
         }
         else if (hasRay)
         {
-            // Il raggio non tocca il bersaglio: la freccia segue semplicemente il raggio.
+            // Raggio fuori dal bersaglio: la freccia segue il raggio.
             direction = aimRay.direction;
         }
         else
@@ -328,7 +316,7 @@ public class ArrowAimController : MonoBehaviour
         Quaternion aimRotation = Quaternion.LookRotation(direction.normalized, Vector3.up)
             * Quaternion.Euler(-manualPitchOffsetDeg, manualYawOffsetDeg, 0f);
 
-        // Correzione della calibrazione automatica (identita' se la calibrazione e' spenta).
+        // Correzioni manuali e della calibrazione automatica (identita' se spenta).
         Quaternion calibration = AimCalibrationManager.Instance != null
             ? AimCalibrationManager.Instance.CalibrationOffset
             : Quaternion.identity;
@@ -341,7 +329,7 @@ public class ArrowAimController : MonoBehaviour
             else AimCalibrationManager.Instance.ClearCurrentAimPoint();
         }
 
-        // Dove arrivera' la punta della freccia se la si rilascia adesso.
+        // Impatto previsto se si rilascia adesso.
         Vector3 forward = arrowSpawnPoint.forward;
         HasPredictedImpact = TryPredictImpact(arrowSpawnPoint.position + forward * ArrowTipOffset,
                                               forward * speed, out Vector3 predicted);
@@ -350,6 +338,7 @@ public class ArrowAimController : MonoBehaviour
 
     // ---------------- Raggio di mira ----------------
 
+    // Raggio del laser destro (origine stabilizzata, come viene disegnato).
     bool TryGetLaserRay(out Ray ray)
     {
         if (rightNearFarInteractor == null && Time.unscaledTime >= nextInteractorSearchTime)
@@ -379,8 +368,7 @@ public class ArrowAimController : MonoBehaviour
         return true;
     }
 
-    // Nel rig XR ci sono DUE oggetti chiamati "Near-Far Interactor" (uno per mano): si
-    // sceglie quello con handedness = Right.
+    // Nel rig ci sono due "Near-Far Interactor": si sceglie quello della mano destra.
     NearFarInteractor FindRightNearFarInteractor()
     {
         if (arrowSpawnPoint == null) return null;
@@ -396,6 +384,7 @@ public class ArrowAimController : MonoBehaviour
             : null;
     }
 
+    // Raggio dalla camera attraverso il cursore del mouse.
     bool TryGetMouseRay(out Ray ray)
     {
         Camera cam = referenceCamera != null ? referenceCamera : Camera.main;
@@ -415,8 +404,7 @@ public class ArrowAimController : MonoBehaviour
 
     // ---------------- Geometria del bersaglio ----------------
 
-    // Piano di mira = faccia del BoxCollider di TargetFace rivolta verso chi tira: e' la
-    // superficie su cui si ferma il laser e su cui si conficca la punta della freccia.
+    // Piano di mira = faccia del BoxCollider di TargetFace rivolta verso chi tira (dove si ferma il laser).
     void UpdateTargetPlane()
     {
         if (targetFace == null)
@@ -440,8 +428,8 @@ public class ArrowAimController : MonoBehaviour
         HasTargetPlane = true;
     }
 
-    // Dove una traiettoria (posizione p0, velocita' v0, gravita' effettiva) incrocia il piano
-    // del bersaglio: si risolve a*t^2 + b*t + c = 0 lungo la normale del piano.
+    // Punto in cui la traiettoria (p0, v0, gravita' effettiva) incrocia il piano del bersaglio:
+    // soluzione di a*t^2 + b*t + c = 0 lungo la normale.
     public bool TryPredictImpact(Vector3 p0, Vector3 v0, out Vector3 point)
     {
         point = Vector3.zero;
@@ -478,8 +466,7 @@ public class ArrowAimController : MonoBehaviour
         return true;
     }
 
-    // Angolo di lancio (traiettoria bassa) per colpire "to" partendo da "from" alla velocita'
-    // data, con la gravita' effettiva. false se il punto e' fuori portata.
+    // Direzione di lancio (traiettoria bassa) per colpire "to" alla velocita' data. false se fuori portata.
     bool TrySolveBallisticDirection(Vector3 from, Vector3 to, float speed, out Vector3 direction)
     {
         direction = Vector3.zero;
@@ -503,6 +490,7 @@ public class ArrowAimController : MonoBehaviour
 
     // ---------------- Mirino 2D (solo desktop) ----------------
 
+    // Mirino che segue il mouse, solo senza visore.
     void UpdateDesktopReticle()
     {
         bool vr = UnityEngine.XR.XRSettings.isDeviceActive;
@@ -522,6 +510,7 @@ public class ArrowAimController : MonoBehaviour
         }
     }
 
+    // Canvas Overlay con l'immagine del mirino.
     void BuildReticle()
     {
         reticleCanvasGO = new GameObject("DesktopAimReticleCanvas", typeof(RectTransform));
@@ -549,6 +538,7 @@ public class ArrowAimController : MonoBehaviour
 
     // ---------------- Taratura: ripristino e stampa dei valori ----------------
 
+    // Salva i valori di taratura correnti.
     void CaptureDefaults()
     {
         defaults = new TuningSnapshot
@@ -564,6 +554,7 @@ public class ArrowAimController : MonoBehaviour
         };
     }
 
+    // Ripristina i valori salvati all'avvio.
     public void ResetTuningToDefaults()
     {
         spawnOffsetX = defaults.sx; spawnOffsetY = defaults.sy; spawnOffsetZ = defaults.sz;
@@ -581,7 +572,7 @@ public class ArrowAimController : MonoBehaviour
         }
     }
 
-    // Testo da copiare nell'Inspector a fine Play (i valori cambiati in Play mode non si salvano).
+    // Valori correnti da ricopiare nell'Inspector (le modifiche in Play mode non si salvano).
     public string DescribeTuning()
     {
         return "[Taratura mira] valori attuali da riportare nell'Inspector:\n"

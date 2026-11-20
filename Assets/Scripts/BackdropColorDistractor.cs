@@ -1,18 +1,9 @@
 using UnityEngine;
 
-// Distrattore: il pannello dietro al bersaglio (Stage/Backdrop) cambia colore.
-//
-// Come gli altri distrattori legge i comandi SOLO da ParameterDispatcher, mai dalla policy:
-//  - CurrentDistractionIntensity (= attentionLevel x moltiplicatore del profilo; in Standard
-//    coincide con attentionLevel) decide QUANTO e' forte l'effetto e QUANTO e' rapido;
-//  - CurrentProfile decide COME cambia il colore:
-//      Standard  -> gradiente continuo: il colore scorre morbidamente lungo la palette;
-//      Challenge -> cambi netti: il colore salta di colpo a un altro, a intervalli casuali
-//                   (piu' brevi con intensita' alta);
-//      Support   -> nessun effetto: il pannello torna (gradualmente) al suo colore originale.
-//
-// Con intensita' 0 il pannello ha il suo colore normale; con intensita' 1 mostra i colori della
-// palette pieni. In mezzo, i colori sono mescolati con quello originale.
+// Distrattore: il pannello dietro al bersaglio cambia colore.
+// L'intensita' decide quanto il colore si discosta dall'originale e quanto spesso cambia;
+// il profilo decide come: Standard = gradiente continuo, Challenge = cambi netti a intervalli casuali,
+// Support = ritorno al colore originale.
 public class BackdropColorDistractor : MonoBehaviour
 {
     [Header("Riferimenti")]
@@ -48,16 +39,16 @@ public class BackdropColorDistractor : MonoBehaviour
     public float returnToBaseSpeed = 1.5f;
 
     Material material;    // copia del materiale, solo per questo pannello
-    Color baseColor;
+    Color baseColor;          // colore originale del pannello
     Color currentColor;
-    float gradientPosition;
-    int challengeIndex;
-    float nextSwitchTime;
+    float gradientPosition;   // posizione lungo la palette (Standard)
+    int challengeIndex;       // colore corrente della palette (Challenge)
+    float nextSwitchTime;     // istante del prossimo cambio netto
 
-    // Generatore casuale PROPRIO di questo distrattore (vedi InterferenceClock): in modalita'
-    // Test riparte sempre dallo stesso seme, quindi le scelte "casuali" sono riproducibili.
+    // Generatore proprio del distrattore: con il seme di InterferenceClock le scelte sono riproducibili.
     System.Random rng = new System.Random();
 
+    // Trova il pannello, copia il materiale e si registra per i riavvii della sequenza.
     void Start()
     {
         if (backdropRenderer == null)
@@ -72,16 +63,14 @@ public class BackdropColorDistractor : MonoBehaviour
             return;
         }
 
-        // .material crea una copia del materiale per questo renderer: il file
-        // StageBackdropMat nel progetto non viene mai modificato.
+        // .material crea una copia: il materiale del progetto non viene modificato.
         material = backdropRenderer.material;
         baseColor = material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor") : material.color;
         RestartSequence();
         InterferenceClock.OnRestart += RestartSequence;
     }
 
-    // Inizio del test (o avvio): nuovo generatore dal seme, colore di partenza e primo cambio
-    // ricalcolati.
+    // Inizio del test: nuovo generatore dal seme, colore e primo cambio ricalcolati.
     void RestartSequence()
     {
         rng = InterferenceClock.CreateRandom("BackdropColor");
@@ -92,6 +81,7 @@ public class BackdropColorDistractor : MonoBehaviour
         nextSwitchTime = 0f;
     }
 
+    // Aggiorna il colore secondo profilo e intensita' correnti.
     void Update()
     {
         if (material == null || ParameterDispatcher.Instance == null || palette.Length == 0) return;
@@ -103,8 +93,7 @@ public class BackdropColorDistractor : MonoBehaviour
         {
             case AttentionProfile.Standard:
             {
-                // Gradiente: la posizione scorre lungo la palette (piu' veloce con piu' intensita')
-                // e il colore e' l'interpolazione tra due colori vicini.
+                // Gradiente: si scorre la palette, piu' veloce con intensita' alta.
                 gradientPosition += Time.deltaTime * Mathf.Lerp(minGradientSpeed, maxGradientSpeed, intensity);
                 gradientPosition %= palette.Length;
                 int a = Mathf.FloorToInt(gradientPosition);
@@ -115,9 +104,8 @@ public class BackdropColorDistractor : MonoBehaviour
             }
             case AttentionProfile.Challenge:
             {
-                // Cambi netti: quando scade il timer si salta di colpo a un altro colore, e il
-                // prossimo cambio avverra' dopo un intervallo casuale (piu' breve se l'intensita'
-                // e' alta).
+                // Cambi netti: allo scadere del timer salta a un altro colore;
+                // l'intervallo successivo e' casuale e piu' breve con intensita' alta.
                 if (InterferenceClock.Time >= nextSwitchTime)
                 {
                     challengeIndex = PickDifferentIndex(challengeIndex);
@@ -129,7 +117,7 @@ public class BackdropColorDistractor : MonoBehaviour
             }
             default:
             {
-                // Support: nessuna distrazione, ritorno graduale al colore originale.
+                // Support: ritorno graduale al colore originale.
                 currentColor = Color.Lerp(currentColor, baseColor, Time.deltaTime * returnToBaseSpeed);
                 break;
             }
@@ -138,6 +126,7 @@ public class BackdropColorDistractor : MonoBehaviour
         ApplyColor(currentColor);
     }
 
+    // Indice casuale della palette, diverso da quello attuale.
     int PickDifferentIndex(int current)
     {
         if (palette.Length < 2) return 0;
@@ -145,14 +134,14 @@ public class BackdropColorDistractor : MonoBehaviour
         return next >= current ? next + 1 : next; // mai lo stesso colore di prima
     }
 
+    // Imposta il colore (URP usa _BaseColor).
     void ApplyColor(Color color)
     {
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
         else material.color = color;
     }
 
-    // Interruttore dell'operatore (DistractorControlPanel): disattivando il componente il
-    // pannello torna subito al suo colore originale.
+    // Spento dal pannello dell'operatore: torna subito al colore originale.
     void OnDisable()
     {
         if (material == null) return;
@@ -160,6 +149,7 @@ public class BackdropColorDistractor : MonoBehaviour
         ApplyColor(baseColor);
     }
 
+    // Libera la copia del materiale.
     void OnDestroy()
     {
         InterferenceClock.OnRestart -= RestartSequence;
